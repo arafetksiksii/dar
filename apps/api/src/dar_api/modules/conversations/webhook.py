@@ -4,9 +4,18 @@ import json
 import logging
 from typing import Annotated
 
-from fastapi import APIRouter, Header, HTTPException, Query, Request, Response
+from fastapi import (
+    APIRouter,
+    BackgroundTasks,
+    Header,
+    HTTPException,
+    Query,
+    Request,
+    Response,
+)
 
 from dar_api.core.config import get_settings
+from dar_api.modules.agent.turn import run_turn
 from dar_api.modules.conversations.inbound import receive
 from dar_api.modules.conversations.meta import signature_valid, webhook_items
 
@@ -29,6 +38,7 @@ async def verify(
 @router.post("")
 async def receive_events(
     request: Request,
+    background: BackgroundTasks,
     x_hub_signature_256: Annotated[str | None, Header()] = None,
 ) -> dict[str, bool]:
     secret = get_settings().whatsapp_app_secret
@@ -42,5 +52,9 @@ async def receive_events(
     except ValueError as error:
         raise HTTPException(400, "Body is not JSON.") from error
     # ponytail: applied inline (a few small writes); move to a DBOS step if Meta's timeout is ever near.
-    await receive(webhook_items(payload))
+    # Messages are committed before Meta gets its 200; the agent answers after, off the request.
+    # TODO: run turns as DBOS workflows so a process that dies after the 200 resumes them; until
+    # then a turn left pending or running by a crash waits for run_turn to be called again.
+    for agency_id, message_id in await receive(webhook_items(payload)):
+        background.add_task(run_turn, agency_id, message_id)
     return {"ok": True}

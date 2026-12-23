@@ -29,6 +29,7 @@ from dar_api.modules.conversations.models import (
     Direction,
     InboundEvent,
     Message,
+    MessageKind,
     MessageStatus,
     WebhookStatus,
 )
@@ -40,7 +41,9 @@ log = logging.getLogger("dar.inbound")
 WEBHOOK_ACTOR = "whatsapp-webhook"
 
 
-async def receive(items: list[WebhookItem]) -> None:
+async def receive(items: list[WebhookItem]) -> list[tuple[UUID, UUID]]:
+    """Returns (agency, message) for each new customer text, committed, for the agent to answer."""
+    new: list[tuple[UUID, UUID]] = []
     by_number: dict[str, list[WebhookItem]] = defaultdict(list)
     for item in items:
         by_number[item.phone_number_id].append(item)
@@ -51,7 +54,9 @@ async def receive(items: list[WebhookItem]) -> None:
             continue
         agency_id, connection_id = stored
         for item in group:
-            await _apply_safely(agency_id, connection_id, item)
+            if message_id := await _apply_safely(agency_id, connection_id, item):
+                new.append((agency_id, message_id))
+    return new
 
 
 async def _store(number: str, items: list[WebhookItem]) -> tuple[UUID, UUID] | None:
@@ -92,12 +97,12 @@ async def _store(number: str, items: list[WebhookItem]) -> tuple[UUID, UUID] | N
 
 async def _apply_safely(
     agency_id: UUID, connection_id: UUID, item: WebhookItem
-) -> None:
+) -> UUID | None:
     try:
         async with scoped_session(
             user_id=WEBHOOK_ACTOR, agency_id=agency_id
         ) as session:
-            await _apply(session, agency_id, connection_id, item.event_key)
+            return await _apply(session, agency_id, connection_id, item.event_key)
     except Exception as error:
         # The raw item is kept, so the error is recorded beside it for a later re-apply.
         log.exception("inbound event %s failed", item.event_key)
@@ -112,25 +117,29 @@ async def _apply_safely(
                 )
                 .values(error=str(error)[:2000])
             )
+        return None
 
 
 async def _apply(
     session: AsyncSession, agency_id: UUID, connection_id: UUID, event_key: str
-) -> None:
+) -> UUID | None:
+    """The new text message's id, when this event added one."""
     event = await session.scalar(
         select(InboundEvent)
         .where(InboundEvent.agency_id == agency_id, InboundEvent.event_key == event_key)
         .with_for_update()
     )
     if event is None or event.processed_at is not None:
-        return
+        return None
+    new: UUID | None = None
     if event.kind == "message":
-        await _apply_message(session, agency_id, connection_id, event.payload)
+        new = await _apply_message(session, agency_id, connection_id, event.payload)
     elif not await _apply_status(session, agency_id, event.payload):
         event.error = "message not recorded yet"
-        return
+        return None
     event.processed_at = func.now()
     event.error = None
+    return new
 
 
 async def apply_waiting_statuses(
@@ -156,7 +165,7 @@ async def apply_waiting_statuses(
 
 async def _apply_message(
     session: AsyncSession, agency_id: UUID, connection_id: UUID, payload: dict[str, Any]
-) -> None:
+) -> UUID | None:
     phone = f"+{payload['from']}"
     customer_id = await _customer_for(
         session, agency_id, phone, payload.get("profile_name")
@@ -183,7 +192,7 @@ async def _apply_message(
         .returning(Message.id)
     )
     if inserted is None:
-        return
+        return None
     await session.execute(
         update(Conversation)
         .where(Conversation.agency_id == agency_id, Conversation.id == conversation_id)
@@ -192,6 +201,8 @@ async def _apply_message(
             last_inbound_at=func.greatest(Conversation.last_inbound_at, at),
         )
     )
+    # TODO: answer voice notes and images once transcription lands; only text reaches the agent now.
+    return inserted if content.kind is MessageKind.TEXT and content.body else None
 
 
 async def _customer_for(
