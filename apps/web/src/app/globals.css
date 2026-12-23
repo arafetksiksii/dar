@@ -1,0 +1,34 @@
+@import "tailwindcss";
+
+/* One primary colour: change these and the whole dashboard follows. */
+@theme inline {
+  --font-sans: var(--font-geist-sans);
+  --color-primary-50: var(--color-teal-50);
+  --color-primary-100: var(--color-teal-100);
+  --color-primary-500: var(--color-teal-500);
+  --color-primary-600: var(--color-teal-600);
+  --color-primary-700: var(--color-teal-700);
+  --color-primary-800: var(--color-teal-800);
+}
+
+body {
+  @apply bg-neutral-50 text-sm text-neutral-900;
+}
+
+@layer components {
+  .btn-primary {
+    @apply inline-flex items-center justify-center gap-2 rounded-lg bg-primary-700 px-4 py-2 font-medium text-white transition-colors hover:bg-primary-800 disabled:cursor-not-allowed disabled:opacity-50;
+  }
+  .btn-ghost {
+    @apply inline-flex items-center justify-center gap-2 rounded-lg px-3 py-2 font-medium text-neutral-700 transition-colors hover:bg-neutral-100 disabled:opacity-50;
+  }
+  .input {
+    @apply w-full rounded-lg border border-neutral-300 bg-white px-3 py-2 text-neutral-900 outline-none placeholder:text-neutral-400 focus:border-primary-500 focus:ring-2 focus:ring-primary-100;
+  }
+  .label {
+    @apply mb-1 block text-xs font-medium text-neutral-600;
+  }
+  .card {
+    @apply rounded-xl border border-neutral-200 bg-white;
+  }
+}
