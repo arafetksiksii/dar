@@ -2,6 +2,7 @@
 
 from dar_api.core.models import Base
 from dar_api.modules.agencies import models as agencies  # noqa: F401
+from dar_api.modules.agent import models as agent  # noqa: F401
 from dar_api.modules.audit import models as audit  # noqa: F401
 from dar_api.modules.conversations import models as conversations  # noqa: F401
 from dar_api.modules.customers import models as customers  # noqa: F401

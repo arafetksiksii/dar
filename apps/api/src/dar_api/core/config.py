@@ -51,6 +51,15 @@ class Settings(BaseSettings):
     whatsapp_graph_version: str = "v24.0"
     # Outside production, sends go to a fake unless this is set on purpose.
     whatsapp_send_for_real: bool = False
+    # The cheap model does all reasoning, tool calls, drafting and fact extraction; the fallback
+    # answers when the first is down. Ids live here only, so a swap is a config change.
+    agent_model: str = "gemini-3.1-flash-lite"
+    agent_fallback_model: str = "gemini-3.5-flash-lite"
+    extractor_model: str = "gemini-3.1-flash-lite"
+    # OpenAI only turns the final text into Derja for Derja customers. Without a key, Derja
+    # replies go to a person instead of being sent.
+    openai_api_key: str | None = None
+    derja_model: str = "gpt-6-luna"
 
     @property
     def sends_for_real(self) -> bool:
