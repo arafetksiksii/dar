@@ -6,7 +6,11 @@ const tnd = new Intl.NumberFormat("fr-TN", {
   maximumFractionDigits: 3,
 });
 
-const day = new Intl.DateTimeFormat("fr-TN", { dateStyle: "medium" });
+// Agencies work in Tunisia, so every date and time reads on Tunis's clock, wherever the browser is.
+export const TIME_ZONE = "Africa/Tunis";
+const day = new Intl.DateTimeFormat("fr-TN", { dateStyle: "medium", timeZone: TIME_ZONE });
+const time = new Intl.DateTimeFormat("fr-TN", { hour: "2-digit", minute: "2-digit", timeZone: TIME_ZONE });
+const dayKey = new Intl.DateTimeFormat("en-CA", { year: "numeric", month: "2-digit", day: "2-digit", timeZone: TIME_ZONE });
 
 /** The API sends prices as decimal strings ("250000.500"). */
 export function formatTnd(price: string | number): string {
@@ -15,6 +19,20 @@ export function formatTnd(price: string | number): string {
 
 export function formatDate(iso: string): string {
   return day.format(new Date(iso));
+}
+
+/** "14:05" on Tunis's clock. */
+export function formatTime(iso: string): string {
+  return time.format(new Date(iso));
+}
+
+export function formatDateTime(iso: string): string {
+  return `${formatDate(iso)}, ${formatTime(iso)}`;
+}
+
+/** The Tunis calendar day of a moment, as "2026-12-23": two moments share a day when their keys match. */
+export function tunisDay(at: string | Date): string {
+  return dayKey.format(new Date(at));
 }
 
 /**

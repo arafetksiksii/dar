@@ -54,6 +54,85 @@ export type CustomerFields = {
 };
 export type Customer = CustomerFields & { id: string; created_at: string; updated_at: string };
 
+export type ConversationStatus = "open" | "closed";
+export type Direction = "in" | "out";
+export type MessageKind = "text" | "image" | "audio" | "video" | "document" | "location" | "template" | "other";
+export type MessageStatus = "queued" | "unknown" | "sent" | "delivered" | "read" | "failed" | "received";
+
+export type Conversation = {
+  id: string;
+  customer_id: string;
+  connection_id: string;
+  channel: "whatsapp";
+  status: ConversationStatus;
+  assigned_to: string | null;
+  last_message_at: string | null;
+  last_inbound_at: string | null;
+  last_outbound_at: string | null;
+  created_at: string;
+};
+export type ConversationFilters = { open?: boolean; mine?: boolean; unanswered?: boolean; limit?: number };
+export type Message = {
+  id: string;
+  direction: Direction;
+  kind: MessageKind;
+  body: string | null;
+  media: Record<string, unknown> | null;
+  status: MessageStatus;
+  error: string | null;
+  author_id: string | null;
+  sent_at: string | null;
+  created_at: string;
+};
+export type Connection = {
+  id: string;
+  channel: "whatsapp";
+  phone_number_id: string;
+  display_phone: string;
+  waba_id: string;
+  webhook_status: "pending" | "active";
+  created_at: string;
+};
+export type NewWhatsAppNumber = { phone_number_id: string; waba_id: string; display_phone: string; access_token: string };
+
+export type AuthorKind = "member" | "agent";
+export type MemoryDocument = {
+  id: string;
+  path: string;
+  version: number;
+  body: string;
+  author_kind: AuthorKind;
+  author_id: string | null;
+  reason: string;
+  created_at: string;
+};
+export type SubjectKind = "customer" | "property" | "agency";
+export type Fact = {
+  id: string;
+  subject_kind: SubjectKind;
+  subject_id: string;
+  predicate: string;
+  value: unknown;
+  confidence: number;
+  source_kind: string;
+  source_id: string | null;
+  author_kind: AuthorKind;
+  author_id: string | null;
+  valid_from: string;
+  valid_to: string | null;
+  recorded_at: string;
+  pinned: boolean;
+};
+export type Correction = { decision: "add" | "supersede" | "ignore"; fact: Fact | null };
+export type Hit = {
+  chunk_id: string;
+  body: string;
+  occurred_at: string;
+  source_kind: string;
+  source_id: string | null;
+  score: number;
+};
+
 export class ApiError extends Error {
   constructor(
     message: string,
@@ -169,7 +248,7 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   throw new ApiError(errorMessage(body, response.status), response.status, response.headers.get("X-Request-ID"));
 }
 
-const send = (method: "POST" | "PATCH", body: unknown): RequestInit => ({ method, body: JSON.stringify(body) });
+const send = (method: "POST" | "PATCH" | "PUT", body: unknown): RequestInit => ({ method, body: JSON.stringify(body) });
 
 export const listAgencies = () => request<Agency[]>("/me/agencies");
 export const createAgency = (name: string) => request<Agency>("/agencies", send("POST", { name }));
@@ -185,6 +264,56 @@ export const listCustomers = (q: string) =>
 export const createCustomer = (fields: CustomerFields) => request<Customer>("/customers", send("POST", fields));
 export const changeCustomer = (id: string, changes: Partial<CustomerFields>) =>
   request<Customer>(`/customers/${id}`, send("PATCH", changes));
+
+/** The query string for the conversation list: only the filters that are on. */
+export function conversationQuery(filters: ConversationFilters): string {
+  const params = new URLSearchParams();
+  if (filters.open !== undefined) params.set("open", String(filters.open));
+  if (filters.mine) params.set("mine", "true");
+  if (filters.unanswered) params.set("unanswered", "true");
+  if (filters.limit) params.set("limit", String(filters.limit));
+  const query = params.toString();
+  return query ? `?${query}` : "";
+}
+
+export const getCustomer = (id: string) => request<Customer>(`/customers/${id}`);
+
+export const listChannels = () => request<Connection[]>("/channels");
+export const connectWhatsApp = (fields: NewWhatsAppNumber) =>
+  request<Connection>("/channels/whatsapp", send("POST", fields));
+
+export const listConversations = (filters: ConversationFilters) =>
+  request<Conversation[]>(`/conversations${conversationQuery(filters)}`);
+export const listMessages = (conversationId: string, limit?: number) =>
+  request<Message[]>(`/conversations/${conversationId}/messages${limit ? `?limit=${limit}` : ""}`);
+export const sendReply = (conversationId: string, idempotencyKey: string, text: string) =>
+  request<Message>(`/conversations/${conversationId}/messages`, send("POST", { idempotency_key: idempotencyKey, text }));
+export const changeConversation = (id: string, changes: { status?: ConversationStatus; assigned_to?: string | null }) =>
+  request<Conversation>(`/conversations/${id}`, send("PATCH", changes));
+
+/** The document's current version, or null when nobody has written it yet. */
+export async function getDocument(path: string): Promise<MemoryDocument | null> {
+  try {
+    return await request<MemoryDocument>(`/memory/document?path=${encodeURIComponent(path)}`);
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 404) return null;
+    throw error;
+  }
+}
+export const listVersions = (path: string) =>
+  request<MemoryDocument[]>(`/memory/document/versions?path=${encodeURIComponent(path)}`);
+// Both answer null when the body is unchanged, so no empty version is written.
+export const writeDocument = (path: string, body: string, reason?: string) =>
+  request<MemoryDocument | null>("/memory/document", send("PUT", reason ? { path, body, reason } : { path, body }));
+export const revertDocument = (path: string, version: number) =>
+  request<MemoryDocument | null>("/memory/document/revert", send("POST", { path, version }));
+
+export const listFacts = (subjectKind: SubjectKind, subjectId: string, history = false) =>
+  request<Fact[]>(`/memory/facts?subject_kind=${subjectKind}&subject_id=${subjectId}${history ? "&history=true" : ""}`);
+export const correctFact = (subjectKind: SubjectKind, subjectId: string, predicate: string, value: unknown) =>
+  request<Correction>("/memory/facts", send("POST", { subject_kind: subjectKind, subject_id: subjectId, predicate, value }));
+export const pinFact = (id: string) => request<Fact>(`/memory/facts/${id}/pin`, { method: "POST" });
+export const searchMemory = (q: string) => request<Hit[]>(`/memory/search?q=${encodeURIComponent(q.trim())}`);
 
 /** The fields of `after` that differ from `before`, so a change sends (and audits) only what moved. */
 export function changedFields<T extends object>(before: T, after: T): Partial<T> {

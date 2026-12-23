@@ -3,10 +3,12 @@ import {
   ApiError,
   changedFields,
   configureApi,
+  conversationQuery,
   devUserId,
   errorMessage,
   listAgencies,
   propertyQuery,
+  sendReply,
   setAgency,
   tokenExpiry,
 } from "./api";
@@ -76,5 +78,26 @@ describe("changedFields", () => {
     const before = { title: "Villa", rooms: 4, area: "Marsa" as string | null, features: ["pool"] };
     const after = { title: "Villa", rooms: 5, area: null, features: ["pool"] };
     expect(changedFields(before, after)).toEqual({ rooms: 5, area: null });
+  });
+});
+
+describe("sendReply", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("posts the text with the key it is given", async () => {
+    const fetchMock = vi.fn(async () => Response.json({}, { status: 201 }));
+    vi.stubGlobal("fetch", fetchMock);
+    configureApi({ credentials: { mode: "dev", userId: "sami" }, onSignedOut: () => {} });
+    await sendReply("c1", "key-12345678", "Aslema");
+    const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe("/api/conversations/c1/messages");
+    expect(JSON.parse(String(init.body))).toEqual({ idempotency_key: "key-12345678", text: "Aslema" });
+  });
+});
+
+describe("conversationQuery", () => {
+  it("sends only the filters that are on", () => {
+    expect(conversationQuery({ open: true, mine: false, unanswered: true })).toBe("?open=true&unanswered=true");
+    expect(conversationQuery({})).toBe("");
   });
 });

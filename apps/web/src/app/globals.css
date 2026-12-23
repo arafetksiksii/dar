@@ -32,3 +32,15 @@ body {
     @apply rounded-xl border border-neutral-200 bg-white;
   }
 }
+
+/* Rendered memory documents: headings, lists and links read as a document, not as app chrome. */
+.markdown {
+  @apply space-y-2 leading-relaxed;
+  & h2 { @apply pt-2 text-base font-semibold; }
+  & h3 { @apply pt-1 font-semibold; }
+  & h4 { @apply font-medium; }
+  & ul { @apply list-disc space-y-1 pl-5; }
+  & ol { @apply list-decimal space-y-1 pl-5; }
+  & code { @apply rounded bg-neutral-100 px-1 py-0.5 text-[0.85em]; }
+  & a { @apply text-primary-700 underline; }
+}

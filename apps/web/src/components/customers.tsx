@@ -1,6 +1,8 @@
 "use client";
 
 import { CheckCircleIcon, MagnifyingGlassIcon, PlusIcon } from "@heroicons/react/24/outline";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import {
   changeCustomer,
@@ -16,19 +18,20 @@ import { formatDate } from "@/lib/format";
 import { useLoad, useReport } from "./feedback";
 import { Empty, Field, PageHeader, Sheet, TableSkeleton } from "./ui";
 
-const LANGUAGE_NAMES: Record<string, string> = { tn_derja: "Tunisian Derja", fr: "French", ar: "Arabic", en: "English" };
+export const LANGUAGE_NAMES: Record<string, string> = { tn_derja: "Tunisian Derja", fr: "French", ar: "Arabic", en: "English" };
 const SCRIPT_NAMES: Record<string, string> = { arabic: "Arabic script", latin: "Latin script (Arabizi)" };
 
 export function CustomersScreen() {
   const [q, setQ] = useState("");
   const [version, setVersion] = useState(0);
-  const [editing, setEditing] = useState<Customer | "new" | null>(null);
+  const router = useRouter();
+  const [creating, setCreating] = useState(false);
   const { data: customers, loading } = useLoad(`customers:${q.trim()}:${version}`, () => listCustomers(q));
 
   return (
     <>
       <PageHeader title="Customers">
-        <button type="button" onClick={() => setEditing("new")} className="btn-primary">
+        <button type="button" onClick={() => setCreating(true)} className="btn-primary">
           <PlusIcon className="size-4" />
           New customer
         </button>
@@ -63,9 +66,11 @@ export function CustomersScreen() {
             </thead>
             <tbody className="divide-y divide-neutral-100">
               {customers.map((c) => (
-                <tr key={c.id} onClick={() => setEditing(c)} className="cursor-pointer hover:bg-neutral-50">
+                <tr key={c.id} onClick={() => router.push(`/customers/${c.id}`)} className="cursor-pointer hover:bg-neutral-50">
                   <td className="px-4 py-3">
-                    <div className="font-medium">{c.full_name}</div>
+                    <Link href={`/customers/${c.id}`} className="font-medium hover:underline">
+                      {c.full_name}
+                    </Link>
                     {c.email && <div className="text-xs text-neutral-500">{c.email}</div>}
                   </td>
                   <td className="px-4 py-3 whitespace-nowrap tabular-nums">{c.phone}</td>
@@ -89,12 +94,12 @@ export function CustomersScreen() {
         </div>
       )}
 
-      {editing && (
-        <Sheet title={editing === "new" ? "New customer" : editing.full_name} onClose={() => setEditing(null)}>
+      {creating && (
+        <Sheet title="New customer" onClose={() => setCreating(false)}>
           <CustomerForm
-            customer={editing === "new" ? null : editing}
+            customer={null}
             onSaved={() => {
-              setEditing(null);
+              setCreating(false);
               setVersion((v) => v + 1);
             }}
           />
@@ -106,7 +111,7 @@ export function CustomersScreen() {
 
 const text = (value: FormDataEntryValue | null) => (typeof value === "string" && value.trim() ? value.trim() : null);
 
-function CustomerForm({ customer, onSaved }: { customer: Customer | null; onSaved: () => void }) {
+export function CustomerForm({ customer, onSaved }: { customer: Customer | null; onSaved: () => void }) {
   const report = useReport();
   const [busy, setBusy] = useState(false);
   const consentedAt = customer?.marketing_consent_at ?? null;

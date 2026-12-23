@@ -2,6 +2,7 @@
 
 import { XMarkIcon } from "@heroicons/react/24/outline";
 import type { ReactNode } from "react";
+import { renderMarkdown } from "@/lib/markdown";
 
 export function Bar({ className = "" }: { className?: string }) {
   return <div className={`animate-pulse rounded-md bg-neutral-200 ${className}`} />;
@@ -52,6 +53,11 @@ const TONES: Record<string, string> = {
   rented: "bg-sky-50 text-sky-800",
   sold: "bg-violet-50 text-violet-800",
   withdrawn: "bg-red-50 text-red-700",
+  open: "bg-primary-50 text-primary-800",
+  closed: "bg-neutral-100 text-neutral-700",
+  pending: "bg-amber-50 text-amber-800",
+  active: "bg-primary-50 text-primary-800",
+  pinned: "bg-violet-50 text-violet-800",
 };
 
 export function Badge({ value }: { value: string }) {
@@ -89,4 +95,10 @@ export function Sheet({ title, onClose, children }: { title: string; onClose: ()
       </div>
     </dialog>
   );
+}
+
+/** A memory document's markdown, rendered from escaped text (see lib/markdown). */
+export function Markdown({ source }: { source: string }) {
+  if (!source.trim()) return <p className="text-neutral-500">Nothing written yet.</p>;
+  return <div className="markdown" dangerouslySetInnerHTML={{ __html: renderMarkdown(source) }} />;
 }

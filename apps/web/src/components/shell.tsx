@@ -3,6 +3,9 @@
 import {
   ArrowRightStartOnRectangleIcon,
   BuildingOffice2Icon,
+  ChatBubbleLeftRightIcon,
+  Cog6ToothIcon,
+  CpuChipIcon,
   HomeModernIcon,
   UserGroupIcon,
   UsersIcon,
@@ -14,9 +17,12 @@ import { CreateAgency, useSession } from "./session";
 import { label, Sheet } from "./ui";
 
 const NAV = [
-  { href: "/properties", name: "Properties", Icon: HomeModernIcon },
+  { href: "/inbox", name: "Inbox", Icon: ChatBubbleLeftRightIcon },
   { href: "/customers", name: "Customers", Icon: UsersIcon },
+  { href: "/properties", name: "Properties", Icon: HomeModernIcon },
+  { href: "/memory", name: "Memory", Icon: CpuChipIcon },
   { href: "/team", name: "Team", Icon: UserGroupIcon },
+  { href: "/settings", name: "Settings", Icon: Cog6ToothIcon },
 ] as const;
 
 const NEW_AGENCY = "new";
@@ -94,6 +100,7 @@ function NavLink({ href, active, children }: { href: string; active: boolean; ch
   return (
     <Link
       href={href}
+      aria-current={active ? "page" : undefined}
       className={`inline-flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-1.5 font-medium transition-colors ${
         active ? "bg-primary-50 text-primary-800" : "text-neutral-600 hover:bg-neutral-100"
       }`}
