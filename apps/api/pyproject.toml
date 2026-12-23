@@ -16,6 +16,7 @@ dependencies = [
     "pyjwt[crypto]>=2.10",
     "sentry-sdk[fastapi]>=2.20",
     "sqlalchemy[asyncio]>=2",
+    "tzdata>=2026.6",
     "uvicorn[standard]>=0.56.0",
 ]
 

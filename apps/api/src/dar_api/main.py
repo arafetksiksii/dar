@@ -7,11 +7,18 @@ from dar_api.core.config import get_settings
 from dar_api.core.db import SessionLocal
 from dar_api.modules.agencies.router import router as agencies_router
 from dar_api.modules.agent.router import router as agent_router
+from dar_api.modules.alerts.router import router as alerts_router
 from dar_api.modules.conversations.router import router as conversations_router
 from dar_api.modules.conversations.webhook import router as whatsapp_webhook
 from dar_api.modules.customers.router import router as customers_router
+from dar_api.modules.finance.router import router as finance_router
+from dar_api.modules.finance.sales import router as sales_router
 from dar_api.modules.memory.router import router as memory_router
 from dar_api.modules.properties.router import router as properties_router
+from dar_api.modules.rentals.payments import router as payments_router
+from dar_api.modules.rentals.router import router as leases_router
+from dar_api.modules.settings.router import router as settings_router
+from dar_api.modules.viewings.router import router as viewings_router
 
 settings = get_settings()
 observability.setup(settings.environment, settings.sentry_dsn)
@@ -32,6 +39,13 @@ app.include_router(conversations_router)
 app.include_router(whatsapp_webhook)
 app.include_router(memory_router)
 app.include_router(agent_router)
+app.include_router(settings_router)
+app.include_router(viewings_router)
+app.include_router(leases_router)
+app.include_router(payments_router)
+app.include_router(sales_router)
+app.include_router(finance_router)
+app.include_router(alerts_router)
 
 
 @app.get("/health")
