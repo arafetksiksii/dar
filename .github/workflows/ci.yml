@@ -1,0 +1,46 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  api:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/api
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_PASSWORD: owner
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      # Migrations run as the owner; the app and the tests run as dar_app, which row security binds.
+      MIGRATION_DATABASE_URL: postgresql://postgres:owner@localhost:5432/postgres
+      DATABASE_URL: postgresql://dar_app:app@localhost:5432/postgres
+      RUN_DB_TESTS: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: "0.13.13"
+      - run: uv sync --frozen
+      - run: uv run ruff format --check src tests migrations
+      - run: uv run ruff check src tests
+      - run: uv run mypy src
+      - run: uv run alembic upgrade head
+      - run: psql "$MIGRATION_DATABASE_URL" -c "ALTER ROLE dar_app LOGIN PASSWORD 'app'"
+      - run: uv run pytest -q
+      - run: uv run alembic downgrade base
+
+  image:
+    runs-on: ubuntu-latest
+    needs: api
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t dar-api apps/api
