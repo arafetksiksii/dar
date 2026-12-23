@@ -1,7 +1,7 @@
 "use client";
 
 import { ExclamationTriangleIcon, XMarkIcon } from "@heroicons/react/24/outline";
-import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { ApiError } from "@/lib/api";
 
 type Failure = { message: string; requestId: string | null };
@@ -68,4 +68,44 @@ export function useLoad<T>(key: string, load: () => Promise<T>) {
   // The last data stays on screen while a new key loads, so a reload after a save does not flash.
   const fresh = result?.key === key ? result : null;
   return { data: result?.data, loading: !fresh, failed: fresh?.failed ?? false };
+}
+
+/** A counter that goes up every `ms` while the page is open: put it in a load key to poll. */
+export function useTick(ms: number): number {
+  const [tick, setTick] = useState(0);
+  useEffect(() => {
+    // ponytail: polling; move to server-sent events when the API streams conversation changes.
+    const timer = setInterval(() => {
+      if (document.visibilityState === "visible") setTick((t) => t + 1);
+    }, ms);
+    return () => clearInterval(timer);
+  }, [ms]);
+  return tick;
+}
+
+/**
+ * Loads each key once and remembers it, for the details a list shows beside its rows (a name,
+ * a last message). A failed key is reported once and stays null rather than retrying every poll.
+ */
+export function useLookup<T>(keys: string[], load: (key: string) => Promise<T>): Record<string, T | null> {
+  const report = useReport();
+  const [found, setFound] = useState<Record<string, T | null>>({});
+  const asked = useRef(new Set<string>());
+  const wanted = [...new Set(keys)].join("\n");
+  useEffect(() => {
+    for (const key of wanted ? wanted.split("\n") : []) {
+      if (asked.current.has(key)) continue;
+      asked.current.add(key);
+      load(key).then(
+        (value) => setFound((all) => ({ ...all, [key]: value })),
+        (error: unknown) => {
+          report(error);
+          setFound((all) => ({ ...all, [key]: null }));
+        },
+      );
+    }
+    // `wanted` names every key; `load` is the same function for the life of the list.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [wanted]);
+  return found;
 }
