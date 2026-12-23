@@ -6,6 +6,8 @@ from dar_api.core import observability
 from dar_api.core.config import get_settings
 from dar_api.core.db import SessionLocal
 from dar_api.modules.agencies.router import router as agencies_router
+from dar_api.modules.conversations.router import router as conversations_router
+from dar_api.modules.conversations.webhook import router as whatsapp_webhook
 from dar_api.modules.customers.router import router as customers_router
 from dar_api.modules.properties.router import router as properties_router
 
@@ -24,6 +26,8 @@ app.add_middleware(
 app.include_router(agencies_router)
 app.include_router(properties_router)
 app.include_router(customers_router)
+app.include_router(conversations_router)
+app.include_router(whatsapp_webhook)
 
 
 @app.get("/health")
