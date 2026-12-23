@@ -1,0 +1,61 @@
+from functools import lru_cache
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
+
+from pydantic import field_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+def asyncpg_url(url: str) -> str:
+    """Neon hands out libpq URLs; asyncpg needs its own scheme and takes `ssl`, not `sslmode`."""
+    parts = urlsplit(url)
+    query = dict(parse_qsl(parts.query))
+    sslmode = query.pop("sslmode", None)
+    query.pop("channel_binding", None)
+    if sslmode and sslmode != "disable":
+        query["ssl"] = "require"
+    return urlunsplit(
+        (
+            "postgresql+asyncpg",
+            parts.netloc,
+            parts.path,
+            urlencode(query),
+            parts.fragment,
+        )
+    )
+
+
+class Settings(BaseSettings):
+    """Every setting comes from the environment (or a local .env), never from code."""
+
+    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+
+    # The app's role, which row-level security applies to. Never the table owner.
+    database_url: str
+    # The owner, for migrations only. Falls back to database_url where one role does both (CI).
+    migration_database_url: str | None = None
+    environment: str = "development"
+    # Any OIDC or Better Auth issuer: its issuer, our audience, its public keys.
+    auth_issuer: str | None = None
+    auth_audience: str | None = None
+    auth_jwks_url: str | None = None
+    sentry_dsn: str | None = None
+    # Browser origins allowed to call the API, comma-separated (the web app's URLs).
+    allowed_origins: str = "http://localhost:5000"
+
+    @property
+    def web_origins(self) -> list[str]:
+        return [o.strip() for o in self.allowed_origins.split(",") if o.strip()]
+
+    @property
+    def migrations_url(self) -> str:
+        return self.migration_database_url or self.database_url
+
+    @field_validator("database_url", "migration_database_url")
+    @classmethod
+    def use_asyncpg(cls, url: str | None) -> str | None:
+        return asyncpg_url(url) if url else url
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()  # type: ignore[call-arg]  # values are read from the environment
