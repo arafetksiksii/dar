@@ -13,7 +13,8 @@ jobs:
         working-directory: apps/api
     services:
       postgres:
-        image: postgres:18
+        # Postgres 18 with pgvector, which the memory tables need.
+        image: pgvector/pgvector:pg18
         env:
           POSTGRES_PASSWORD: owner
         ports: ["5432:5432"]

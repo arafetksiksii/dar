@@ -5,6 +5,7 @@ from dar_api.modules.agencies import models as agencies  # noqa: F401
 from dar_api.modules.audit import models as audit  # noqa: F401
 from dar_api.modules.conversations import models as conversations  # noqa: F401
 from dar_api.modules.customers import models as customers  # noqa: F401
+from dar_api.modules.memory import models as memory  # noqa: F401
 from dar_api.modules.properties import models as properties  # noqa: F401
 
 __all__ = ["Base"]
