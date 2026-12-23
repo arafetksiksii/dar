@@ -9,6 +9,7 @@ from dar_api.modules.agencies.router import router as agencies_router
 from dar_api.modules.conversations.router import router as conversations_router
 from dar_api.modules.conversations.webhook import router as whatsapp_webhook
 from dar_api.modules.customers.router import router as customers_router
+from dar_api.modules.memory.router import router as memory_router
 from dar_api.modules.properties.router import router as properties_router
 
 settings = get_settings()
@@ -28,6 +29,7 @@ app.include_router(properties_router)
 app.include_router(customers_router)
 app.include_router(conversations_router)
 app.include_router(whatsapp_webhook)
+app.include_router(memory_router)
 
 
 @app.get("/health")
