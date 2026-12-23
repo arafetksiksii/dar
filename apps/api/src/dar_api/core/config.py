@@ -41,6 +41,18 @@ class Settings(BaseSettings):
     sentry_dsn: str | None = None
     # Browser origins allowed to call the API, comma-separated (the web app's URLs).
     allowed_origins: str = "http://localhost:5000"
+    # Fernet key that seals channel credentials at rest. Losing it loses every stored token.
+    sealing_key: str | None = None
+    # The Meta app's secret signs every webhook; the verify token answers Meta's subscription check.
+    whatsapp_app_secret: str | None = None
+    whatsapp_verify_token: str | None = None
+    whatsapp_graph_version: str = "v24.0"
+    # Outside production, sends go to a fake unless this is set on purpose.
+    whatsapp_send_for_real: bool = False
+
+    @property
+    def sends_for_real(self) -> bool:
+        return self.environment == "production" or self.whatsapp_send_for_real
 
     @property
     def web_origins(self) -> list[str]:
