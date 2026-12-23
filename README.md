@@ -7,4 +7,4 @@ The full plan is in [docs/blueprint.pdf](docs/blueprint.pdf).
 ## Layout
 
 - `apps/api`: Python, FastAPI, SQLAlchemy on PostgreSQL 18 with row-level security per agency.
-- `apps/web`: Next.js dashboard (to come).
+- `apps/web`: Next.js agency dashboard with Better Auth sign-in. `pnpm install`, copy `.env.example` to `.env`, `pnpm auth:migrate` once, then `pnpm dev` (port 5000).
