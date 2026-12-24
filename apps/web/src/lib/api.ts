@@ -169,8 +169,8 @@ export function tokenExpiry(token: string): number {
   }
 }
 
-/** The query string for the properties list, leaving out filters that are not set. */
-export function propertyQuery(filters: PropertyFilters): string {
+/** A query string from filters, leaving out those that are not set. */
+export function queryString(filters: Record<string, string | undefined>): string {
   const params = new URLSearchParams();
   for (const [key, value] of Object.entries(filters)) {
     const text = typeof value === "string" ? value.trim() : "";
@@ -254,7 +254,7 @@ export const listAgencies = () => request<Agency[]>("/me/agencies");
 export const createAgency = (name: string) => request<Agency>("/agencies", send("POST", { name }));
 export const listMembers = () => request<Member[]>("/members");
 
-export const listProperties = (filters: PropertyFilters) => request<Property[]>(`/properties${propertyQuery(filters)}`);
+export const listProperties = (filters: PropertyFilters) => request<Property[]>(`/properties${queryString(filters)}`);
 export const createProperty = (fields: PropertyFields) => request<Property>("/properties", send("POST", fields));
 export const changeProperty = (id: string, changes: Partial<PropertyFields>) =>
   request<Property>(`/properties/${id}`, send("PATCH", changes));
@@ -323,3 +323,255 @@ export function changedFields<T extends object>(before: T, after: T): Partial<T>
   }
   return changes;
 }
+
+export const getProperty = (id: string) => request<Property>(`/properties/${id}`);
+
+// The agent: drafts waiting for a person, the rules that decide when it may act, and its spend.
+export const AUTONOMY = ["act", "ask", "human"] as const;
+export const ACTIONS = ["reply", "unsourced_fact", "commitment", "outside_window"] as const;
+export type Autonomy = (typeof AUTONOMY)[number];
+export type ActionType = (typeof ACTIONS)[number];
+export type ApprovalStatus = "pending" | "approved" | "edited" | "rejected";
+export type Approval = {
+  id: string;
+  conversation_id: string;
+  turn_id: string | null;
+  level: Autonomy;
+  reason: string;
+  payload: { text?: string; sent_text?: string } & Record<string, unknown>;
+  status: ApprovalStatus;
+  decided_by: string | null;
+  decided_at: string | null;
+  sent_message_id: string | null;
+  created_at: string;
+};
+export type Policy = { action: ActionType; level: Autonomy };
+export type Usage = {
+  purpose: "operator" | "derja" | "extract_facts";
+  runs: number;
+  errors: number;
+  input_tokens: number;
+  output_tokens: number;
+  cost_usd: string;
+};
+
+export const listApprovals = (status: ApprovalStatus | null = "pending") =>
+  request<Approval[]>(`/approvals${status ? `?status=${status}` : ""}`);
+export const decideApproval = (id: string, decision: "approve" | "reject", text?: string) =>
+  request<Approval>(`/approvals/${id}/decision`, send("POST", text === undefined ? { decision } : { decision, text }));
+export const listPolicies = () => request<Policy[]>("/policies");
+export const setPolicy = (action: ActionType, level: Autonomy) =>
+  request<Policy>(`/policies/${action}`, send("PUT", { level }));
+export const aiUsage = (days: number) => request<Usage[]>(`/ai-runs/usage?days=${days}`);
+
+export type Weekday = "mon" | "tue" | "wed" | "thu" | "fri" | "sat" | "sun";
+export type Week = Partial<Record<Weekday, [string, string][]>>;
+export type AgencySettings = {
+  time_zone: string;
+  // "default" for everyone, a member's user id for their own week.
+  working_hours: Record<string, Week>;
+  seller_fee_rate: string;
+  buyer_fee_rate: string;
+  management_fee_rate: string;
+};
+export const getSettings = () => request<AgencySettings>("/settings");
+export const changeSettings = (changes: Partial<AgencySettings>) => request<AgencySettings>("/settings", send("PATCH", changes));
+
+export const VIEWING_STATUSES = ["scheduled", "confirmed", "done", "cancelled", "no_show"] as const;
+export const OUTCOMES = ["interested", "not_interested", "offer"] as const;
+export type ViewingStatus = (typeof VIEWING_STATUSES)[number];
+export type Outcome = (typeof OUTCOMES)[number];
+export type Viewing = {
+  id: string;
+  property_id: string;
+  customer_id: string;
+  agent_id: string;
+  starts_at: string;
+  ends_at: string;
+  status: ViewingStatus;
+  outcome: Outcome | null;
+  feedback: string | null;
+  created_at: string;
+  updated_at: string;
+};
+export type Times = { starts_at: string; ends_at: string; outside_hours?: boolean };
+export type NewViewing = Times & { property_id: string; customer_id: string; agent_id: string };
+
+export const listViewings = (filters: { day?: string; agent_id?: string; customer_id?: string; property_id?: string }) =>
+  request<Viewing[]>(`/viewings${queryString(filters)}`);
+export const freeSlots = (agentId: string, day: string, minutes: number) =>
+  request<string[]>(`/viewings/slots?agent_id=${encodeURIComponent(agentId)}&day=${day}&minutes=${minutes}`);
+export const bookViewing = (fields: NewViewing) => request<Viewing>("/viewings", send("POST", fields));
+export const rescheduleViewing = (id: string, times: Times) =>
+  request<Viewing>(`/viewings/${id}/reschedule`, send("POST", times));
+export const moveViewing = (id: string, to: "confirm" | "cancel" | "no-show") =>
+  request<Viewing>(`/viewings/${id}/${to}`, { method: "POST" });
+export const viewingFeedback = (id: string, fields: { outcome: Outcome; feedback: string | null; rejected_features: string[] }) =>
+  request<Viewing>(`/viewings/${id}/feedback`, send("POST", fields));
+
+export const LEASE_STATUSES = ["draft", "active", "ending", "ended", "renewed"] as const;
+export const METHODS = ["cash", "cheque", "transfer", "flouci", "konnect", "d17"] as const;
+export const PURPOSES = ["rent", "deposit", "deposit_return", "fee", "sale", "other"] as const;
+export type LeaseStatus = (typeof LEASE_STATUSES)[number];
+export type PaymentMethod = (typeof METHODS)[number];
+export type PaymentPurpose = (typeof PURPOSES)[number];
+export type LeaseTerms = { starts_on: string; ends_on: string; monthly_rent: string; deposit: string; payment_day: number };
+export type NewLease = LeaseTerms & {
+  property_id: string;
+  tenant_id: string;
+  owner_id: string | null;
+  management_fee_rate: string | null;
+};
+export type Lease = LeaseTerms & {
+  id: string;
+  property_id: string;
+  tenant_id: string;
+  owner_id: string;
+  management_fee_rate: string;
+  status: LeaseStatus;
+  notice_on: string | null;
+  renews_id: string | null;
+  created_at: string;
+  updated_at: string;
+};
+export type LeaseDetail = Lease & { deposit_held: string };
+export type Due = {
+  id: string;
+  period_start: string;
+  period_end: string;
+  due_on: string;
+  amount: string;
+  paid: string;
+  outstanding: string;
+  overdue: boolean;
+};
+export type NewPayment = {
+  purpose: PaymentPurpose;
+  amount: string;
+  method: PaymentMethod;
+  paid_at: string;
+  reference: string | null;
+  lease_id?: string | null;
+  rent_due_id?: string | null;
+  sale_id?: string | null;
+  payer_id?: string | null;
+  payer_name: string | null;
+  payer_document: string | null;
+  note: string | null;
+};
+export type Payment = NewPayment & { id: string; recorded_by: string; cash_over_limit: boolean; created_at: string };
+
+export const listLeases = (status: LeaseStatus | "") => request<Lease[]>(`/leases${status ? `?status=${status}` : ""}`);
+export const getLease = (id: string) => request<LeaseDetail>(`/leases/${id}`);
+export const writeLease = (fields: NewLease) => request<Lease>("/leases", send("POST", fields));
+export const changeLease = (id: string, terms: LeaseTerms) => request<Lease>(`/leases/${id}`, send("PATCH", terms));
+export const activateLease = (id: string) => request<Lease>(`/leases/${id}/activate`, { method: "POST" });
+export const giveNotice = (id: string, noticeOn: string) =>
+  request<Lease>(`/leases/${id}/notice`, send("POST", { notice_on: noticeOn }));
+export const endLease = (id: string) => request<Lease>(`/leases/${id}/end`, { method: "POST" });
+export const renewLease = (id: string, endsOn: string, monthlyRent: string | null) =>
+  request<Lease>(`/leases/${id}/renew`, send("POST", monthlyRent ? { ends_on: endsOn, monthly_rent: monthlyRent } : { ends_on: endsOn }));
+export const leaseSchedule = (id: string) => request<Due[]>(`/leases/${id}/schedule`);
+export const listPayments = (filters: { lease_id?: string; sale_id?: string }) =>
+  request<Payment[]>(`/payments${queryString(filters)}`);
+export const recordPayment = (fields: NewPayment) => request<Payment>("/payments", send("POST", fields));
+
+export const STAGES = ["offer", "promise", "deed", "closed", "fallen_through"] as const;
+export type Stage = (typeof STAGES)[number];
+export type Fee = {
+  id: string;
+  sale_id: string | null;
+  lease_id: string | null;
+  payer: "seller" | "buyer" | "owner" | "tenant";
+  basis: "percent" | "fixed";
+  rate: string | null;
+  amount: string;
+  due_on: string;
+  label: string | null;
+};
+export type Sale = {
+  id: string;
+  property_id: string;
+  buyer_id: string;
+  seller_id: string;
+  agreed_price: string;
+  stage: Stage;
+  stage_changed_at: string;
+  created_at: string;
+};
+export type SaleDetail = Sale & { fees: Fee[] };
+export type NewSale = {
+  property_id: string;
+  buyer_id: string;
+  seller_id: string | null;
+  agreed_price: string;
+  seller_fee_rate: string | null;
+  buyer_fee_rate: string | null;
+};
+export const listSales = () => request<Sale[]>("/sales?limit=500");
+export const getSale = (id: string) => request<SaleDetail>(`/sales/${id}`);
+export const openSale = (fields: NewSale) => request<SaleDetail>("/sales", send("POST", fields));
+export const changeSalePrice = (id: string, price: string) =>
+  request<SaleDetail>(`/sales/${id}`, send("PATCH", { agreed_price: price }));
+export const moveSale = (id: string, stage: Stage) => request<SaleDetail>(`/sales/${id}/stage`, send("POST", { stage }));
+
+export type NewExpense = {
+  category: string;
+  amount: string;
+  spent_on: string;
+  method: PaymentMethod;
+  property_id: string | null;
+  charged_to_owner: boolean;
+  description: string | null;
+};
+export type Expense = NewExpense & { id: string; recorded_by: string; created_at: string };
+export const listExpenses = () => request<Expense[]>("/expenses?limit=500");
+export const recordExpense = (fields: NewExpense) => request<Expense>("/expenses", send("POST", fields));
+
+type Sums = { rent_collected: string; management_fee: string; fees: string; expenses: string };
+export type StatementFigures = {
+  month: string;
+  properties: (Sums & { property_id: string; reference: string; net: string })[];
+  totals: Sums;
+  net_due: string;
+};
+export type Statement = {
+  id: string;
+  owner_id: string;
+  month: string;
+  figures: StatementFigures;
+  net_due: string;
+  issued_at: string;
+  issued_by: string;
+};
+export const previewStatement = (ownerId: string, month: string) =>
+  request<StatementFigures>(`/owner-statements/preview?owner_id=${ownerId}&month=${month}`);
+export const issueStatement = (ownerId: string, month: string) =>
+  request<Statement>("/owner-statements", send("POST", { owner_id: ownerId, month }));
+export const listStatements = () => request<Statement[]>("/owner-statements");
+export const getStatement = (id: string) => request<Statement>(`/owner-statements/${id}`);
+
+type Totals = { income: string; expenses: string; net: string };
+export type Revenue = Totals & {
+  period: string;
+  income_by_kind: Record<string, string>;
+  expenses_by_category: Record<string, string>;
+  months?: (Totals & { month: number })[];
+};
+export const revenueReport = (year: number) => request<Revenue>(`/reports/revenue?year=${year}`);
+
+export type OverdueRent = {
+  rent_due_id: string;
+  lease_id: string;
+  property_id: string;
+  tenant_id: string;
+  due_on: string;
+  amount: string;
+  paid: string;
+  outstanding: string;
+  days_late: number;
+};
+export const overdueRent = () => request<OverdueRent[]>("/alerts/overdue-rent");
+export const leasesEnding = (days = 60) => request<Lease[]>(`/alerts/leases-ending?days=${days}`);
+export const viewingsTomorrow = () => request<Viewing[]>("/alerts/viewings-tomorrow");
+export const stuckDeals = (days = 30) => request<Sale[]>(`/alerts/stuck-deals?days=${days}`);

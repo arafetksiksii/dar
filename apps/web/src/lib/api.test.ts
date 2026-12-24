@@ -7,7 +7,7 @@ import {
   devUserId,
   errorMessage,
   listAgencies,
-  propertyQuery,
+  queryString,
   sendReply,
   setAgency,
   tokenExpiry,
@@ -34,12 +34,12 @@ describe("tokenExpiry", () => {
   it("gives 0 for a broken token", () => expect(tokenExpiry("nonsense")).toBe(0));
 });
 
-describe("propertyQuery", () => {
+describe("queryString", () => {
   it("leaves out empty filters", () => {
-    expect(propertyQuery({ deal: "rent", status: "", city: " Tunis ", max_price: "", min_rooms: "2" })).toBe(
+    expect(queryString({ deal: "rent", status: "", city: " Tunis ", max_price: "", min_rooms: "2" })).toBe(
       "?deal=rent&city=Tunis&min_rooms=2",
     );
-    expect(propertyQuery({})).toBe("");
+    expect(queryString({})).toBe("");
   });
 });
 

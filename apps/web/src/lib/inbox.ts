@@ -1,20 +1,20 @@
 import { ApiError, type Message, type MessageKind, type MessageStatus } from "./api";
-import { formatDate, tunisDay } from "./format";
+import { formatDate, localDay } from "./format";
 
 /** When a message happened: when it was sent or received, else when Dar first stored it. */
 export const messageAt = (m: Pick<Message, "sent_at" | "created_at">) => m.sent_at ?? m.created_at;
 
 export type DayGroup<T> = { day: string; label: string; messages: T[] };
 
-/** Messages (oldest first) split into Tunis calendar days, each with "Today", "Yesterday" or its date. */
+/** Messages (oldest first) split into the agency's calendar days, each with "Today", "Yesterday" or its date. */
 export function groupByDay<T extends Pick<Message, "sent_at" | "created_at">>(messages: T[], now: Date): DayGroup<T>[] {
-  const today = tunisDay(now);
-  // Noon UTC is the same calendar day in Tunis (UTC+1), so a day back from it is always yesterday.
-  const yesterday = tunisDay(new Date(Date.parse(`${today}T12:00:00Z`) - 86_400_000));
+  const today = localDay(now);
+  // Noon UTC is the same calendar day in any zone within 11 hours of UTC, so a day back from it is always yesterday.
+  const yesterday = localDay(new Date(Date.parse(`${today}T12:00:00Z`) - 86_400_000));
   const groups: DayGroup<T>[] = [];
   for (const message of messages) {
     const at = messageAt(message);
-    const day = tunisDay(at);
+    const day = localDay(at);
     const last = groups.at(-1);
     if (last?.day === day) last.messages.push(message);
     else {

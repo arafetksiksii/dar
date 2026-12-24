@@ -1,6 +1,7 @@
 "use client";
 
 import { XMarkIcon } from "@heroicons/react/24/outline";
+import Link from "next/link";
 import type { ReactNode } from "react";
 import { renderMarkdown } from "@/lib/markdown";
 
@@ -58,7 +59,61 @@ const TONES: Record<string, string> = {
   pending: "bg-amber-50 text-amber-800",
   active: "bg-primary-50 text-primary-800",
   pinned: "bg-violet-50 text-violet-800",
+  scheduled: "bg-amber-50 text-amber-800",
+  confirmed: "bg-primary-50 text-primary-800",
+  done: "bg-neutral-100 text-neutral-700",
+  cancelled: "bg-red-50 text-red-700",
+  no_show: "bg-red-50 text-red-700",
+  ending: "bg-amber-50 text-amber-800",
+  ended: "bg-neutral-100 text-neutral-700",
+  renewed: "bg-violet-50 text-violet-800",
+  approved: "bg-primary-50 text-primary-800",
+  edited: "bg-sky-50 text-sky-800",
+  rejected: "bg-red-50 text-red-700",
+  offer: "bg-amber-50 text-amber-800",
+  promise: "bg-sky-50 text-sky-800",
+  deed: "bg-violet-50 text-violet-800",
+  fallen_through: "bg-red-50 text-red-700",
+  paid: "bg-primary-50 text-primary-800",
+  part_paid: "bg-amber-50 text-amber-800",
+  overdue: "bg-red-50 text-red-700",
+  due: "bg-neutral-100 text-neutral-700",
+  act: "bg-primary-50 text-primary-800",
+  ask: "bg-amber-50 text-amber-800",
+  human: "bg-red-50 text-red-700",
+  interested: "bg-primary-50 text-primary-800",
+  not_interested: "bg-neutral-100 text-neutral-700",
 };
+
+/** Page sections as links, so each tab has its own address and the back button works. */
+export function Tabs({ tabs, current }: { tabs: { href: string; name: string }[]; current: string }) {
+  return (
+    <nav className="mb-5 flex gap-1 overflow-x-auto border-b border-neutral-200" aria-label="Sections">
+      {tabs.map((tab) => (
+        <Link
+          key={tab.href}
+          href={tab.href}
+          aria-current={tab.href === current ? "page" : undefined}
+          className={`-mb-px shrink-0 border-b-2 px-3 py-2 font-medium ${
+            tab.href === current ? "border-primary-700 text-primary-800" : "border-transparent text-neutral-600 hover:text-neutral-900"
+          }`}
+        >
+          {tab.name}
+        </Link>
+      ))}
+    </nav>
+  );
+}
+
+/** A labelled figure: a count or an amount on a summary card. */
+export function Stat({ name, value, tone = "" }: { name: string; value: ReactNode; tone?: string }) {
+  return (
+    <div className="card p-4">
+      <p className="text-xs text-neutral-500">{name}</p>
+      <p className={`mt-1 text-lg font-semibold tabular-nums ${tone}`}>{value}</p>
+    </div>
+  );
+}
 
 export function Badge({ value }: { value: string }) {
   return (

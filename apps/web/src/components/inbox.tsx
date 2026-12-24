@@ -25,7 +25,7 @@ import {
   type Message,
   type MessageStatus,
 } from "@/lib/api";
-import { formatDate, formatTime, tunisDay } from "@/lib/format";
+import { formatDate, formatTime, localDay } from "@/lib/format";
 import { groupByDay, kindName, messageAt, previewText, SendKey, statusTick } from "@/lib/inbox";
 import { useLoad, useLookup, useReport, useTick } from "./feedback";
 import { Badge, Bar } from "./ui";
@@ -68,7 +68,7 @@ export function InboxScreen() {
   const open = (id: string | null) => router.replace(id ? `/inbox?c=${id}` : "/inbox", { scroll: false });
 
   return (
-    <div className="grid h-[calc(100dvh-10.5rem)] min-h-[28rem] gap-4 md:h-[calc(100dvh-8.5rem)] md:grid-cols-[20rem_1fr]">
+    <div className="grid h-[calc(100dvh-7.5rem)] min-h-[28rem] gap-4 md:grid-cols-[20rem_1fr]">
       <section
         aria-label="Conversations"
         className={`card min-h-0 flex-col overflow-hidden ${selectedId ? "hidden md:flex" : "flex"}`}
@@ -148,7 +148,7 @@ function ConversationRow(props: {
   const waiting = awaitingReply(c);
   let when = "";
   if (c.last_message_at) {
-    when = tunisDay(c.last_message_at) === tunisDay(new Date()) ? formatTime(c.last_message_at) : formatDate(c.last_message_at);
+    when = localDay(c.last_message_at) === localDay(new Date()) ? formatTime(c.last_message_at) : formatDate(c.last_message_at);
   }
   return (
     <li>
