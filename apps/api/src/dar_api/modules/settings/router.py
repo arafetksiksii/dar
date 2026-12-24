@@ -12,6 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from dar_api.modules.agencies.acting import ActingFor
 from dar_api.modules.agencies.models import MemberRole
+from dar_api.modules.customers.models import Language, Script
 from dar_api.modules.settings.models import AgencySettings
 
 router = APIRouter(prefix="/settings", tags=["settings"])
@@ -64,6 +65,8 @@ class SettingsOut(BaseModel):
     auto_lead_recovery: bool
     auto_unanswered_alerts: bool
     auto_stale_listings: bool
+    channel_language: Language
+    channel_script: Script
 
 
 class SettingsChanges(BaseModel):
@@ -87,6 +90,8 @@ class SettingsChanges(BaseModel):
     seller_fee_rate: Rate | None = None
     buyer_fee_rate: Rate | None = None
     management_fee_rate: Rate | None = None
+    channel_language: Language | None = None
+    channel_script: Script | None = None
 
     @field_validator("time_zone")
     @classmethod

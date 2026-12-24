@@ -349,6 +349,7 @@ async def test_policies_default_change_and_only_admins_change_them(
         "reminder": "act",
         "renewal_question": "act",
         "lead_recovery": "ask",
+        "publish": "ask",
     }
     assert changed.json() == {"action": "reply", "level": "ask"}
     assert len(held) == 1 and FAKE.sent == []

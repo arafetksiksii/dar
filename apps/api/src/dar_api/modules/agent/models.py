@@ -36,6 +36,7 @@ class RunPurpose(enum.StrEnum):
     OPERATOR = "operator"
     DERJA = "derja"
     EXTRACT_FACTS = "extract_facts"
+    LISTING_CONTENT = "listing_content"
 
 
 class RunStatus(enum.StrEnum):
@@ -65,6 +66,9 @@ class ActionType(enum.StrEnum):
     RENEWAL_QUESTION = "renewal_question"  # asking a tenant whether they renew
     LEAD_RECOVERY = (
         "lead_recovery"  # offering a new or cheaper listing to a past enquirer
+    )
+    PUBLISH = (
+        "publish"  # listing copy and posts going out to portals and social accounts
     )
 
 

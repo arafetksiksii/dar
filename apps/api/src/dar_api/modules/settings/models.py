@@ -6,7 +6,8 @@ from sqlalchemy import ARRAY, ForeignKey, Integer, Numeric, Text, text
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
-from dar_api.core.models import Base, UpdatedMixin
+from dar_api.core.models import Base, UpdatedMixin, pg_enum
+from dar_api.modules.customers.models import Language, Script
 
 # The defaults live in the column definitions, so a new agency's row starts from them and an
 # agency changes its own values; the code never assumes a rate.
@@ -58,3 +59,11 @@ class AgencySettings(Base, UpdatedMixin):
     auto_lead_recovery: Mapped[bool] = mapped_column(server_default=text("true"))
     auto_unanswered_alerts: Mapped[bool] = mapped_column(server_default=text("true"))
     auto_stale_listings: Mapped[bool] = mapped_column(server_default=text("true"))
+    # The language of public posts, listings and ads; Derja goes through the OpenAI step.
+    channel_language: Mapped[Language] = mapped_column(
+        pg_enum(Language, "language"), server_default=Language.FR
+    )
+    # The script Derja copy is written in.
+    channel_script: Mapped[Script] = mapped_column(
+        pg_enum(Script, "script"), server_default=Script.ARABIC
+    )

@@ -8,6 +8,7 @@ from dar_api.modules.automation import models as automation  # noqa: F401
 from dar_api.modules.conversations import models as conversations  # noqa: F401
 from dar_api.modules.customers import models as customers  # noqa: F401
 from dar_api.modules.finance import models as finance  # noqa: F401
+from dar_api.modules.listings import models as listings  # noqa: F401
 from dar_api.modules.memory import models as memory  # noqa: F401
 from dar_api.modules.properties import models as properties  # noqa: F401
 from dar_api.modules.rentals import models as rentals  # noqa: F401
