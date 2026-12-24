@@ -60,10 +60,30 @@ class Settings(BaseSettings):
     # replies go to a person instead of being sent.
     openai_api_key: str | None = None
     derja_model: str = "gpt-6-luna"
+    # Listing photos: "local" writes under media_dir for development, "s3" uses any
+    # S3-compatible store (Cloudflare R2 in production). Portals and Meta fetch photos from
+    # media_public_url, so in production it must be reachable from the internet.
+    media_storage: str = "local"
+    media_dir: str = "media"
+    media_public_url: str = "http://localhost:8000/media"
+    s3_bucket: str | None = None
+    s3_endpoint_url: str | None = None
+    s3_region: str = "auto"
+    s3_access_key_id: str | None = None
+    s3_secret_access_key: str | None = None
+    # Where this API is reached from outside, for the feed URLs handed to Mubawab and websites.
+    public_api_url: str = "http://localhost:8000"
+    tayara_api_url: str = "https://marketplace-api.tayara.tn"
+    # Outside production, publications go to fakes unless this is set on purpose.
+    publish_for_real: bool = False
 
     @property
     def sends_for_real(self) -> bool:
         return self.environment == "production" or self.whatsapp_send_for_real
+
+    @property
+    def publishes_for_real(self) -> bool:
+        return self.environment == "production" or self.publish_for_real
 
     @property
     def web_origins(self) -> list[str]:

@@ -1,5 +1,8 @@
+from pathlib import Path
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
 from sqlalchemy import text
 
 from dar_api.core import observability
@@ -14,6 +17,8 @@ from dar_api.modules.conversations.webhook import router as whatsapp_webhook
 from dar_api.modules.customers.router import router as customers_router
 from dar_api.modules.finance.router import router as finance_router
 from dar_api.modules.finance.sales import router as sales_router
+from dar_api.modules.listings.public import router as feeds_router
+from dar_api.modules.listings.router import router as listings_router
 from dar_api.modules.memory.router import router as memory_router
 from dar_api.modules.properties.router import router as properties_router
 from dar_api.modules.rentals.payments import router as payments_router
@@ -48,6 +53,12 @@ app.include_router(sales_router)
 app.include_router(finance_router)
 app.include_router(alerts_router)
 app.include_router(notifications_router)
+app.include_router(listings_router)
+app.include_router(feeds_router)
+if settings.media_storage == "local":
+    # Development only: S3 or R2 serve the photos themselves everywhere else.
+    Path(settings.media_dir).mkdir(parents=True, exist_ok=True)
+    app.mount("/media", StaticFiles(directory=settings.media_dir), name="media")
 
 
 @app.get("/health")

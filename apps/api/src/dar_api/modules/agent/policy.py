@@ -23,6 +23,7 @@ DEFAULTS: dict[ActionType, Autonomy] = {
     ActionType.REMINDER: Autonomy.ACT,
     ActionType.RENEWAL_QUESTION: Autonomy.ACT,
     ActionType.LEAD_RECOVERY: Autonomy.ASK,
+    ActionType.PUBLISH: Autonomy.ASK,
 }
 _RANK = {Autonomy.ACT: 0, Autonomy.ASK: 1, Autonomy.HUMAN: 2}
 
@@ -65,8 +66,11 @@ def judge(
         actions.append(ActionType.COMMITMENT)
     if not window_open:
         actions.append(ActionType.OUTSIDE_WINDOW)
-    level = max((levels[a] for a in actions), key=_RANK.__getitem__)
-    return Verdict(level, actions, missing)
+    return Verdict(strictest(levels[a] for a in actions), actions, missing)
+
+
+def strictest(levels: Iterable[Autonomy]) -> Autonomy:
+    return max(levels, key=_RANK.__getitem__)
 
 
 async def levels_for(
