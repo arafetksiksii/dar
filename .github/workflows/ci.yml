@@ -45,6 +45,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: docker build -t dar-api apps/api
+      - run: docker build -t dar-web apps/web
 
   web:
     runs-on: ubuntu-latest
