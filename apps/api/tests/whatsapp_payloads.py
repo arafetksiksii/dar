@@ -80,6 +80,36 @@ def voice_message(
     )
 
 
+def image_message(
+    phone_number_id: str,
+    *,
+    wa_id: str,
+    wamid: str,
+    media_id: str,
+    caption: str,
+    timestamp: int,
+) -> dict[str, Any]:
+    return envelope(
+        phone_number_id,
+        {
+            "contacts": [{"profile": {"name": "Sami"}, "wa_id": wa_id}],
+            "messages": [
+                {
+                    "from": wa_id,
+                    "id": wamid,
+                    "timestamp": str(timestamp),
+                    "type": "image",
+                    "image": {
+                        "id": media_id,
+                        "mime_type": "image/jpeg",
+                        "caption": caption,
+                    },
+                }
+            ],
+        },
+    )
+
+
 def status(
     phone_number_id: str,
     *,

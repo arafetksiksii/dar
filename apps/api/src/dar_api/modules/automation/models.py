@@ -39,6 +39,7 @@ class JobKind(enum.StrEnum):
     STALE_LISTINGS = "stale_listings"
     RETENTION = "retention"  # leads past the agency's period are erased
     PORTAL_SYNC = "portal_sync"
+    CONTENT_CALENDAR = "content_calendar"  # scheduled posts whose time came
 
 
 class JobStatus(enum.StrEnum):
@@ -88,6 +89,7 @@ class NotificationKind(enum.StrEnum):
     STALE_LISTING = "stale_listing"
     UNDELIVERED = "undelivered"  # a customer message Dar could not send
     VOICE_NOTE = "voice_note"  # a voice note Dar could not transcribe
+    IMAGE = "image"  # an image Dar could not describe
 
 
 class Notification(Base, IdMixin, AgencyOwned, CreatedMixin):

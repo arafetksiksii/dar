@@ -46,7 +46,7 @@ WEBHOOK_ACTOR = "whatsapp-webhook"
 
 
 async def receive(items: list[WebhookItem]) -> list[tuple[UUID, UUID]]:
-    """(agency, message) for each new customer text or voice note, committed, for the agent."""
+    """(agency, message) for each new customer text, voice note or image, committed, for the agent."""
     new: list[tuple[UUID, UUID]] = []
     by_number: dict[str, list[WebhookItem]] = defaultdict(list)
     for item in items:
@@ -214,8 +214,8 @@ async def _apply_message(
         await _opt_out(
             session, agency_id, customer_id, inserted, payload["id"], received
         )
-    # A voice note is answered too: its turn transcribes it first.
-    answered = content.kind is MessageKind.AUDIO or (
+    # A voice note or an image is answered too: its turn reads it first.
+    answered = content.kind in (MessageKind.AUDIO, MessageKind.IMAGE) or (
         content.kind is MessageKind.TEXT and bool(content.body)
     )
     return inserted if answered else None

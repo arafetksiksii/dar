@@ -25,6 +25,7 @@ from dar_api.modules.automation.jobs import (
 from dar_api.modules.automation.models import JobKind
 from dar_api.modules.compliance.retention import run_retention
 from dar_api.modules.conversations.transport import current_transport
+from dar_api.modules.listings import calendar
 from dar_api.modules.listings.destinations import current_adapters
 from dar_api.modules.listings.publishing import sync_agency
 from dar_api.modules.listings.storage import current_storage
@@ -45,9 +46,19 @@ async def portal_sync(run: JobRun) -> None:
     )
 
 
+async def content_calendar(run: JobRun) -> None:
+    await calendar.run_due(
+        agency_id=run.agency_id,
+        storage=current_storage(),
+        adapters=current_adapters(),
+        now=run.now,
+    )
+
+
 HANDLERS: dict[JobKind, Handler] = {
     JobKind.RETENTION: retention,
     JobKind.PORTAL_SYNC: portal_sync,
+    JobKind.CONTENT_CALENDAR: content_calendar,
     JobKind.RESUME: recovery.resume,
     JobKind.RENT_REMINDERS: rent.rent_reminders,
     JobKind.VIEWING_REMINDERS: viewings.viewing_reminders,

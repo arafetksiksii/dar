@@ -28,7 +28,12 @@ from sqlalchemy import select
 
 from dar_api.core.config import get_settings
 from dar_api.modules.conversations.transport import FAKE
-from tests.whatsapp_payloads import signed, text_message, voice_message
+from tests.whatsapp_payloads import (
+    image_message,
+    signed,
+    text_message,
+    voice_message,
+)
 
 pytestmark = pytest.mark.skipif(
     not os.environ.get("RUN_DB_TESTS"), reason="needs a migrated database"
@@ -155,13 +160,29 @@ class Agency:
         return wamid
 
     async def customer_speaks(self, media_id: str = "MEDIA_ID") -> None:
-        payload = voice_message(
-            self.number,
-            wa_id="21622123456",
-            wamid=f"wamid.in.{uuid.uuid4().hex}",
-            media_id=media_id,
-            timestamp=int(time.time()),
+        await self._deliver(
+            voice_message(
+                self.number,
+                wa_id="21622123456",
+                wamid=f"wamid.in.{uuid.uuid4().hex}",
+                media_id=media_id,
+                timestamp=int(time.time()),
+            )
         )
+
+    async def customer_shows(self, caption: str) -> None:
+        await self._deliver(
+            image_message(
+                self.number,
+                wa_id="21622123456",
+                wamid=f"wamid.in.{uuid.uuid4().hex}",
+                media_id="IMAGE_ID",
+                caption=caption,
+                timestamp=int(time.time()),
+            )
+        )
+
+    async def _deliver(self, payload: dict[str, Any]) -> None:
         raw, headers = signed(payload, SECRET)
         response = await self.client.post(
             "/webhooks/whatsapp", content=raw, headers=headers
@@ -468,8 +489,10 @@ async def test_a_failing_model_is_recorded_and_the_turn_fails(
 HEARD = "Bonjour, vous avez un S+3 à La Marsa?"
 
 
-def _ears(heard: list[ModelMessage], fails: bool = False) -> FunctionModel:
-    """The cheap Gemini model: transcribes audio (text output), extracts facts (tool output)."""
+def _ears(
+    heard: list[ModelMessage], fails: bool = False, says: str = HEARD
+) -> FunctionModel:
+    """The cheap Gemini model: reads audio or an image (text output), extracts facts (tool output)."""
 
     def answer(messages: list[ModelMessage], info: AgentInfo) -> ModelResponse:
         if info.output_tools:
@@ -477,7 +500,7 @@ def _ears(heard: list[ModelMessage], fails: bool = False) -> FunctionModel:
         heard.extend(messages)
         if fails:
             raise RuntimeError("audio unreadable")
-        return ModelResponse(parts=[TextPart(HEARD)])
+        return ModelResponse(parts=[TextPart(says)])
 
     return FunctionModel(answer)
 
@@ -547,6 +570,53 @@ async def test_an_untranscribable_voice_note_is_kept_and_staff_told(
     assert (usage["purpose"], usage["runs"], usage["errors"]) == ("transcribe", 1, 1)
     [turn] = await agency.turns()
     assert turn.status == "failed" and FAKE.sent == []
+
+
+SEEN = "A screenshot of a Tayara listing: ref A-102, S+3 in La Marsa, 1800 DT a month."
+
+
+async def test_an_image_is_described_and_answered_with_its_caption(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from pydantic_ai import BinaryContent
+    from pydantic_ai.messages import UserPromptPart
+
+    async def fetch_media(*, media_id: str, token: str) -> tuple[bytes, str]:
+        return f"fake image {media_id}".encode(), "image/jpeg"
+
+    monkeypatch.setattr(FAKE, "fetch_media", fetch_media)
+    operator, seen = FakeOperator(), []
+    _use(monkeypatch, replace(_models(operator), extractor=_ears(seen, says=SEEN)))
+    user = _user()
+    async with _client(user) as client:
+        agency = await _agency(client, user)
+        await agency.customer_shows("Toujours disponible?")
+        [conversation] = await agency.get("/conversations")
+        [image, _] = await agency.get(f"/conversations/{conversation['id']}/messages")
+        usage = await agency.get("/ai-runs/usage")
+    assert (image["kind"], image["body"], image["transcript"]) == (
+        "image",
+        "Toujours disponible?",
+        SEEN,
+    )
+    [picture] = [
+        c
+        for m in seen
+        for p in getattr(m, "parts", [])
+        if isinstance(p, UserPromptPart)
+        for c in p.content
+        if isinstance(c, BinaryContent)
+    ]
+    assert (picture.data, picture.media_type) == (b"fake image IMAGE_ID", "image/jpeg")
+    # The turn reads what the image shows and what the customer typed beside it.
+    assert SEEN in operator.prompts[0] and "Toujours disponible?" in operator.prompts[0]
+    assert {u["purpose"]: u["runs"] for u in usage} == {
+        "describe_image": 1,
+        "operator": 1,
+        "extract_facts": 1,
+    }
+    [turn] = await agency.turns()
+    assert turn.status == "sent" and len(FAKE.sent) == 1
 
 
 async def test_approvals_policies_and_runs_stay_in_their_agency(
