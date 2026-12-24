@@ -5,12 +5,14 @@ the turn's id as its idempotency key, so a retry or a second worker never answer
 """
 
 import logging
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from functools import partial
 from typing import Any
 from uuid import UUID
 
+from pydantic_ai.models import Model
 from sqlalchemy import func, or_, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -22,6 +24,7 @@ from dar_api.modules.agent.drafting import Deps, Draft, fence, operator
 from dar_api.modules.agent.memory_writer import Said, remember
 from dar_api.modules.agent.models import (
     AGENT_USER_ID,
+    ActionType,
     Approval,
     Autonomy,
     RunPurpose,
@@ -60,7 +63,7 @@ class Context:
     window_open: bool
     memory: str
     prompt: str
-    # Agency rules and what we know of the customer: figures a reply may state besides tool results.
+    # Agency rules, what we know of the customer and what they wrote: figures a reply may state.
     sources: list[str] = field(default_factory=list)
 
 
@@ -193,33 +196,23 @@ async def _answer(
     if ctx.customer.language is None:
         await _detected(refs.agency_id, ctx.customer.id, language, script)
     outcome = Outcome(TurnStatus.RUNNING, language=language, draft=draft.reply)
-    if draft.needs_human:
-        return _hand_off(outcome, draft.human_reason or "the agent asked for a person")
-    final = draft.reply
-    if language is Language.TN_DERJA:
-        if models.derja is None:
-            return _hand_off(outcome, NO_OPENAI)
-        translation = await to_derja(models.derja, draft.reply, script, refs)
-        outcome.checks["derja_attempts"] = translation.attempts
-        if translation.text is None:
-            return _hand_off(outcome, "The Derja translation changed figures twice.")
-        final = translation.text
-    outcome.final_text = final
     async with scoped_session(user_id=AGENT_USER_ID, agency_id=refs.agency_id) as s:
         levels = await policy.levels_for(s, refs.agency_id)
-    # The draft is checked, not the translation: the fact check already tied the two together.
-    verdict = policy.judge(
-        levels,
-        draft=draft.reply,
+    decision = await decide_reply(
+        draft,
+        language=language,
+        script=script,
+        derja=models.derja,
+        refs=refs,
+        levels=levels,
         sources=[*ctx.sources, *deps.sources],
-        commits_agency=draft.commits_agency,
         window_open=ctx.window_open,
     )
-    outcome.checks |= {
-        "actions": list(verdict.actions),
-        "level": verdict.level,
-        "unsourced": verdict.unsourced,
-    }
+    outcome.checks = decision.checks
+    if decision.verdict is None:
+        return _hand_off(outcome, decision.hand_off)
+    verdict = decision.verdict
+    outcome.final_text = decision.final_text
     if verdict.level is not Autonomy.ACT:
         outcome.status, outcome.level, outcome.reason = (
             TurnStatus.AWAITING_APPROVAL,
@@ -228,6 +221,56 @@ async def _answer(
         )
         return outcome
     return await _send(ctx, refs, turn_id, outcome, transport)
+
+
+@dataclass
+class Decision:
+    final_text: str
+    checks: dict[str, Any]
+    verdict: policy.Verdict | None = None  # None: a person writes it, for `hand_off`
+    hand_off: str = ""
+
+
+async def decide_reply(
+    draft: Draft,
+    *,
+    language: Language,
+    script: Script,
+    derja: Model | None,
+    refs: RunRefs,
+    levels: Mapping[ActionType, Autonomy],
+    sources: list[str],
+    window_open: bool,
+) -> Decision:
+    """No database: the text that goes out and its level. The agent eval runs this too."""
+    if draft.needs_human:
+        reason = draft.human_reason or "the agent asked for a person"
+        return Decision(draft.reply, {}, hand_off=reason)
+    final = draft.reply
+    checks: dict[str, Any] = {}
+    if language is Language.TN_DERJA:
+        if derja is None:
+            return Decision(draft.reply, checks, hand_off=NO_OPENAI)
+        translation = await to_derja(derja, draft.reply, script, refs)
+        checks["derja_attempts"] = translation.attempts
+        if translation.text is None:
+            reason = "The Derja translation changed figures twice."
+            return Decision(draft.reply, checks, hand_off=reason)
+        final = translation.text
+    # The draft is checked, not the translation: the fact check already tied the two together.
+    verdict = policy.judge(
+        levels,
+        draft=draft.reply,
+        sources=sources,
+        commits_agency=draft.commits_agency,
+        window_open=window_open,
+    )
+    checks |= {
+        "actions": list(verdict.actions),
+        "level": verdict.level,
+        "unsourced": verdict.unsourced,
+    }
+    return Decision(final, checks, verdict)
 
 
 def _hand_off(outcome: Outcome, reason: str) -> Outcome:
@@ -388,7 +431,11 @@ async def _load(agency_id: UUID, message_id: UUID, models: Models) -> Context:
         window_open=window_open(conversation.last_inbound_at, _now()),
         memory=memory,
         prompt=_prompt(history, inbound.body),
-        sources=sources,
+        # What the customer wrote is theirs to have said: repeating their budget is no invention.
+        sources=[
+            *sources,
+            *(m.body for m in history if m.direction is Direction.IN and m.body),
+        ],
     )
 
 

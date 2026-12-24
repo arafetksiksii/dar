@@ -60,3 +60,40 @@ def test_an_agency_can_let_unsourced_figures_through() -> None:
 def test_an_agency_can_hold_every_reply() -> None:
     levels = {**DEFAULTS, ActionType.REPLY: Autonomy.ASK}
     assert _judge("Le A-102 est à 1800 DT.", levels=levels)[0] is Autonomy.ASK
+
+
+async def test_the_turns_decision_needs_no_database() -> None:
+    import uuid
+
+    from dar_api.modules.agent.drafting import Draft
+    from dar_api.modules.agent.runs import RunRefs
+    from dar_api.modules.agent.turn import NO_OPENAI, decide_reply
+    from dar_api.modules.customers.models import Language, Script
+
+    def draft(language: Language) -> Draft:
+        return Draft(
+            reply="Pour 2000 DT, le A-102 est à 1800 DT.",
+            customer_language=language,
+            customer_script=Script.LATIN,
+            commits_agency=False,
+            needs_human=False,
+        )
+
+    async def decide(language: Language, sources: list[str]):  # type: ignore[no-untyped-def]
+        return await decide_reply(
+            draft(language),
+            language=language,
+            script=Script.LATIN,
+            derja=None,
+            refs=RunRefs(uuid.uuid4()),
+            levels=DEFAULTS,
+            sources=sources,
+            window_open=True,
+        )
+
+    sent = await decide(Language.FR, [LISTING, "budget 2000 DT"])
+    assert sent.verdict is not None and sent.verdict.level is Autonomy.ACT
+    held = await decide(Language.FR, [LISTING])
+    assert held.verdict is not None and held.verdict.unsourced == ["number:2000"]
+    derja = await decide(Language.TN_DERJA, [LISTING])
+    assert (derja.verdict, derja.hand_off) == (None, NO_OPENAI)

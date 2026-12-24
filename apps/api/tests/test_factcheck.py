@@ -132,5 +132,15 @@ def test_arabizi_letters_are_not_figures() -> None:
     assert facts("ya3tik e5er, nheb nchouf") == set()
 
 
+@pytest.mark.parametrize("arabizi", ["el kra mta3 fivri", "nji m3ah", "a7ki ma3hom"])
+def test_arabizi_digits_are_not_dates_or_times(arabizi: str) -> None:
+    assert facts(arabizi) == set()
+
+
+def test_dates_and_times_after_a_space_or_an_arabic_prefix_still_count() -> None:
+    assert facts("nhar 3 fivri 3al 9h") == {"date:02-03", "time:09:00"}
+    assert facts("نهار ب3 فيفري على10:30") == {"date:02-03", "time:10:30"}
+
+
 def test_units_and_years_do_not_hide_numbers() -> None:
     assert facts("110 m2 au 3e étage") == {"number:110", "number:3"}
