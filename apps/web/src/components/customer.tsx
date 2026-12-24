@@ -5,15 +5,19 @@ import Link from "next/link";
 import { useState, type FormEvent } from "react";
 import { correctFact, getCustomer, listConversations, listFacts, pinFact, type Fact } from "@/lib/api";
 import { formatDate, formatDateTime } from "@/lib/format";
+import { ConsentLedger, EraseCustomer, KycList, SuspicionButton } from "./compliance";
 import { CustomerForm, LANGUAGE_NAMES } from "./customers";
 import { useLoad, useReport } from "./feedback";
 import { DocumentEditor } from "./memory";
+import { useSession } from "./session";
 import { Badge, Bar, Field, label, Sheet } from "./ui";
 
 export function CustomerScreen({ id }: { id: string }) {
+  const { agency } = useSession();
   const [version, setVersion] = useState(0);
   const [editing, setEditing] = useState(false);
   const { data: customer, failed } = useLoad(`customer:${id}:${version}`, () => getCustomer(id));
+  const reload = () => setVersion((v) => v + 1);
 
   if (!customer) {
     if (failed) return <p className="card px-4 py-12 text-center text-neutral-500">This customer could not be loaded.</p>;
@@ -27,6 +31,7 @@ export function CustomerScreen({ id }: { id: string }) {
     ["Source", customer.source],
     ["Customer since", formatDate(customer.created_at)],
   ];
+  const erased = Boolean(customer.erased_at);
 
   return (
     <>
@@ -36,11 +41,21 @@ export function CustomerScreen({ id }: { id: string }) {
       </Link>
       <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-xl font-semibold">{customer.full_name}</h1>
-        <button type="button" onClick={() => setEditing(true)} className="btn-ghost border border-neutral-200">
-          <PencilSquareIcon className="size-4" />
-          Edit details
-        </button>
+        {!erased && (
+          <div className="flex flex-wrap gap-2">
+            {(agency.role === "owner" || agency.role === "manager") && <EraseCustomer customer={customer} onErased={reload} />}
+            <button type="button" onClick={() => setEditing(true)} className="btn-ghost border border-neutral-200">
+              <PencilSquareIcon className="size-4" />
+              Edit details
+            </button>
+          </div>
+        )}
       </div>
+      {customer.erased_at && (
+        <p className="mb-5 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-amber-800">
+          Erased on {formatDate(customer.erased_at)}. Their personal data is gone; the records the law requires are kept.
+        </p>
+      )}
 
       <div className="grid gap-6 lg:grid-cols-[22rem_1fr]">
         <div className="space-y-6">
@@ -82,6 +97,10 @@ export function CustomerScreen({ id }: { id: string }) {
             title="Profile"
             hint="What the agent knows about this customer, in words staff can read and correct."
           />
+          <ConsentLedger customerId={id} erased={erased} onRecorded={reload} />
+          <KycList customerId={id}>
+            <SuspicionButton customerId={id} />
+          </KycList>
         </div>
       </div>
 

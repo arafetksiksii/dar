@@ -83,6 +83,11 @@ const TONES: Record<string, string> = {
   human: "bg-red-50 text-red-700",
   interested: "bg-primary-50 text-primary-800",
   not_interested: "bg-neutral-100 text-neutral-700",
+  granted: "bg-primary-50 text-primary-800",
+  reported: "bg-violet-50 text-violet-800",
+  dismissed: "bg-neutral-100 text-neutral-700",
+  match: "bg-red-50 text-red-700",
+  clear: "bg-primary-50 text-primary-800",
 };
 
 /** Page sections as links, so each tab has its own address and the back button works. */
