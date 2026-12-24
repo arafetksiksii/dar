@@ -41,10 +41,14 @@ RECURRING: dict[JobKind, timedelta | None] = {
     JobKind.RESUME: timedelta(minutes=5),
     JobKind.UNANSWERED: timedelta(minutes=15),
     JobKind.UNCONFIRMED_VIEWINGS: timedelta(hours=1),
+    # Portals show a sold or changed listing for at most this long.
+    JobKind.PORTAL_SYNC: timedelta(hours=1),
     JobKind.RENT_REMINDERS: None,
     JobKind.VIEWING_REMINDERS: None,
     JobKind.LEASE_RENEWALS: None,
     JobKind.STALE_LISTINGS: None,
+    # A legal duty (Law 2004-63), so it has no switch.
+    JobKind.RETENTION: None,
 }
 
 # The agency's switch for each workflow; resuming stuck work has none, it only finishes what began.

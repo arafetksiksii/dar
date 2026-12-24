@@ -12,15 +12,42 @@ from datetime import UTC, datetime
 
 from dar_api.core import observability
 from dar_api.core.config import get_settings
+from dar_api.modules.agent.models import AGENT_USER_ID
 from dar_api.modules.agent.providers import Models, NotConfigured, current_models
 from dar_api.modules.automation import leads, recovery, renewals, rent, viewings, watch
-from dar_api.modules.automation.jobs import Handler, claim, run_job, schedule_all
+from dar_api.modules.automation.jobs import (
+    Handler,
+    JobRun,
+    claim,
+    run_job,
+    schedule_all,
+)
 from dar_api.modules.automation.models import JobKind
+from dar_api.modules.compliance.retention import run_retention
 from dar_api.modules.conversations.transport import current_transport
+from dar_api.modules.listings.destinations import current_adapters
+from dar_api.modules.listings.publishing import sync_agency
+from dar_api.modules.listings.storage import current_storage
 
 log = logging.getLogger("dar.worker")
 
+
+async def retention(run: JobRun) -> None:
+    await run_retention(run.agency_id, run.now)
+
+
+async def portal_sync(run: JobRun) -> None:
+    await sync_agency(
+        agency_id=run.agency_id,
+        actor=AGENT_USER_ID,
+        storage=current_storage(),
+        adapters=current_adapters(),
+    )
+
+
 HANDLERS: dict[JobKind, Handler] = {
+    JobKind.RETENTION: retention,
+    JobKind.PORTAL_SYNC: portal_sync,
     JobKind.RESUME: recovery.resume,
     JobKind.RENT_REMINDERS: rent.rent_reminders,
     JobKind.VIEWING_REMINDERS: viewings.viewing_reminders,

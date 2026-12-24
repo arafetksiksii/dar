@@ -125,6 +125,8 @@ class Message(Base, IdMixin, AgencyOwned, CreatedMixin):
     direction: Mapped[Direction] = mapped_column(pg_enum(Direction, "direction"))
     kind: Mapped[MessageKind] = mapped_column(pg_enum(MessageKind, "message_kind"))
     body: Mapped[str | None] = mapped_column(Text)
+    # What a voice note says, as Gemini heard it; body keeps only what Meta sent, verbatim.
+    transcript: Mapped[str | None] = mapped_column(Text)
     # Media ids and captions, a location, a template's name and parameters, or the raw item.
     media: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
     provider_message_id: Mapped[str | None] = mapped_column(String(128))

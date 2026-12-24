@@ -1,6 +1,7 @@
 """Every model call runs through `run_recorded`, which writes one ai_runs row whatever happens."""
 
 import time
+from collections.abc import Sequence
 from dataclasses import dataclass
 from decimal import Decimal
 from typing import Any
@@ -9,6 +10,7 @@ from uuid import UUID
 from genai_prices import Usage, calc_price
 from pydantic_ai import Agent
 from pydantic_ai.agent import AgentRunResult
+from pydantic_ai.messages import UserContent
 from pydantic_ai.models import Model
 
 from dar_api.core.tenancy import scoped_session
@@ -72,7 +74,7 @@ async def record(
 
 async def run_recorded[DepsT, OutT](
     agent: Agent[DepsT, OutT],
-    prompt: str,
+    prompt: str | Sequence[UserContent],
     *,
     model: Model,
     purpose: RunPurpose,

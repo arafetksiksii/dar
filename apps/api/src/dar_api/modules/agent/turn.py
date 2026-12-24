@@ -33,6 +33,7 @@ from dar_api.modules.agent.models import (
 )
 from dar_api.modules.agent.providers import Models, NotConfigured, current_models
 from dar_api.modules.agent.runs import RunRefs, run_recorded
+from dar_api.modules.agent.voice import transcribe
 from dar_api.modules.audit.log import record
 from dar_api.modules.conversations.guard import Outgoing, SendRefused, send
 from dar_api.modules.conversations.meta import window_open
@@ -159,6 +160,13 @@ async def _decide(
     models: Models,
     transport: Transport | None,
 ) -> TurnStatus:
+    # Transcribed even when a newer message answers it, so that turn reads it in the history.
+    if not await transcribe(
+        agency_id, message_id, models, transport or current_transport()
+    ):
+        # Staff were told; a failed turn may be run again once the audio can be heard.
+        await _fail(agency_id, turn_id, "The voice note could not be transcribed.")
+        return TurnStatus.FAILED
     ctx = await _load(agency_id, message_id, models)
     refs = RunRefs(agency_id, ctx.conversation_id, message_id)
     if ctx.superseded:
@@ -416,7 +424,7 @@ async def _load(agency_id: UUID, message_id: UUID, models: Models) -> Context:
             )
         ).one()
         at = message.sent_at or message.created_at
-        inbound = Said(message.id, message.body or "", at)
+        inbound = Said(message.id, message.transcript or message.body or "", at)
         history = await _history(s, agency_id, conversation.id)
         memory, sources = await _memory(s, agency_id, customer.id, inbound.body, models)
         superseded = any(
@@ -434,7 +442,11 @@ async def _load(agency_id: UUID, message_id: UUID, models: Models) -> Context:
         # What the customer wrote is theirs to have said: repeating their budget is no invention.
         sources=[
             *sources,
-            *(m.body for m in history if m.direction is Direction.IN and m.body),
+            *(
+                t
+                for m in history
+                if m.direction is Direction.IN and (t := m.transcript or m.body)
+            ),
         ],
     )
 
@@ -488,7 +500,7 @@ async def _memory(
 def _line(m: Message) -> str:
     who = "customer" if m.direction is Direction.IN else "agency"
     at = m.sent_at or m.created_at
-    return f"[{at:%Y-%m-%d %H:%M}] {who}: {m.body or f'[{m.kind}]'}"
+    return f"[{at:%Y-%m-%d %H:%M}] {who}: {m.transcript or m.body or f'[{m.kind}]'}"
 
 
 def _prompt(history: list[Message], latest: str) -> str:

@@ -30,6 +30,10 @@ class Transport(Protocol):
         """Returns Meta's message id (wamid)."""
         ...
 
+    async def fetch_media(self, *, media_id: str, token: str) -> tuple[bytes, str]:
+        """An inbound attachment's bytes and MIME type."""
+        ...
+
 
 class MetaTransport:
     def __init__(self, graph_version: str) -> None:
@@ -56,6 +60,17 @@ class MetaTransport:
             raise TransportRefused(f"{problem.get('code')}: {problem.get('message')}")
         return str(data["messages"][0]["id"])
 
+    async def fetch_media(self, *, media_id: str, token: str) -> tuple[bytes, str]:
+        # Meta hands out a short-lived URL first; the download needs the same token.
+        headers = {"Authorization": f"Bearer {token}"}
+        async with httpx.AsyncClient(timeout=TIMEOUT_S) as client:
+            found = await client.get(f"{self.base}/{media_id}", headers=headers)
+            found.raise_for_status()
+            info = found.json()
+            media = await client.get(info["url"], headers=headers)
+            media.raise_for_status()
+        return media.content, str(info["mime_type"])
+
 
 @dataclass
 class FakeTransport:
@@ -71,6 +86,9 @@ class FakeTransport:
             raise self.fail_with
         self.sent.append({"phone_number_id": phone_number_id, **payload})
         return f"wamid.fake.{uuid.uuid4().hex}"
+
+    async def fetch_media(self, *, media_id: str, token: str) -> tuple[bytes, str]:
+        return f"fake audio {media_id}".encode(), "audio/ogg; codecs=opus"
 
 
 FAKE = FakeTransport()

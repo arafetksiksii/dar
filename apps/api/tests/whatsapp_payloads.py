@@ -56,6 +56,30 @@ def text_message(
     )
 
 
+def voice_message(
+    phone_number_id: str, *, wa_id: str, wamid: str, media_id: str, timestamp: int
+) -> dict[str, Any]:
+    return envelope(
+        phone_number_id,
+        {
+            "contacts": [{"profile": {"name": "Sami"}, "wa_id": wa_id}],
+            "messages": [
+                {
+                    "from": wa_id,
+                    "id": wamid,
+                    "timestamp": str(timestamp),
+                    "type": "audio",
+                    "audio": {
+                        "id": media_id,
+                        "mime_type": "audio/ogg; codecs=opus",
+                        "voice": True,
+                    },
+                }
+            ],
+        },
+    )
+
+
 def status(
     phone_number_id: str,
     *,

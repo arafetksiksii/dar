@@ -85,6 +85,7 @@ class MessageOut(BaseModel):
     direction: Direction
     kind: MessageKind
     body: str | None
+    transcript: str | None
     media: dict[str, Any] | None
     status: MessageStatus
     error: str | None
@@ -218,9 +219,10 @@ async def _inbox_rows(
 
 
 def _preview(m: Message) -> str:
-    if not m.body:
+    said = m.transcript or m.body
+    if not said:
         return f"[{m.kind}]"
-    return m.body if len(m.body) <= PREVIEW_CHARS else m.body[: PREVIEW_CHARS - 1] + "…"
+    return said if len(said) <= PREVIEW_CHARS else said[: PREVIEW_CHARS - 1] + "…"
 
 
 @router.get("/conversations")

@@ -81,6 +81,14 @@ def test_an_agency_switch_stops_its_workflow_but_never_resuming() -> None:
     assert switched_on(off, JobKind.RESUME)
 
 
+def test_every_scheduled_job_has_a_handler_and_retention_has_no_switch() -> None:
+    from dar_api.worker import HANDLERS
+
+    assert set(RECURRING) <= set(HANDLERS)
+    off = cast(AgencySettings, SimpleNamespace())
+    assert switched_on(off, JobKind.RETENTION) and switched_on(off, JobKind.PORTAL_SYNC)
+
+
 def test_rent_sends_only_the_latest_stage_reached() -> None:
     due = date(2027, 3, 5)
 

@@ -9,6 +9,7 @@ import os
 import uuid
 from collections.abc import Iterator
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -195,6 +196,42 @@ async def test_feeds_list_published_properties_behind_their_token() -> None:
             "mubawab": "withdrawn",
             "website": "withdrawn",
         }
+
+
+async def test_the_worker_syncs_every_live_listing_of_the_agency(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from dar_api import worker
+    from dar_api.modules.automation.jobs import JobRun
+    from dar_api.modules.conversations.transport import FAKE
+    from dar_api.modules.listings.storage import LocalStorage
+
+    monkeypatch.setattr(
+        worker, "current_storage", lambda: LocalStorage(str(tmp_path), MEDIA)
+    )
+    async with _client(_user()) as c:
+        h, prop = await _setup(c)
+        await _ok(
+            await c.put(
+                "/publishing/connections/tayara",
+                json={
+                    "account_id": "tayara-user-1",
+                    "token": "secret-app-token",
+                    "settings": {"subcategory_ids": {"rent": "c1", "sale": "c2"}},
+                },
+                headers=h,
+            )
+        )
+        await _ok(await c.post(f"/properties/{prop}/publications/tayara", headers=h))
+        await _ok(
+            await c.patch(f"/properties/{prop}", json={"status": "rented"}, headers=h)
+        )
+        agency_id = uuid.UUID(h["X-Agency-Id"])
+        await worker.portal_sync(
+            JobRun(agency_id, uuid.uuid4(), {}, datetime.now(UTC), FAKE, None)
+        )
+        [row] = await _ok(await c.get(f"/properties/{prop}/publications", headers=h))
+    assert row["status"] == "manual_required"
 
 
 async def test_tayara_creates_then_hands_updates_and_withdrawals_to_a_person() -> None:
