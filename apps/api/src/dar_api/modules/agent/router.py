@@ -106,14 +106,16 @@ async def decide(approval_id: UUID, body: DecisionIn, acting: ActingFor) -> Appr
         raise HTTPException(409, "This approval is already decided.")
     if body.decision == "approve":
         text = body.text or str(approval.payload["text"])
+        edited = body.text is not None and body.text != approval.payload["text"]
         # Outside the window only the approved template can go; the member's own words cannot.
         template = approval.payload.get("template") if body.text is None else None
-        await _send(
-            acting,
-            approval,
-            Outgoing(template=template) if template else Outgoing(text=text),
+        # Text the agent wrote is still the agent's once a member approves it unchanged.
+        outgoing = (
+            Outgoing(template=template)
+            if template
+            else Outgoing(text=text, by_agent=not edited)
         )
-        edited = body.text is not None and body.text != approval.payload["text"]
+        await _send(acting, approval, outgoing)
         approval.status = ApprovalStatus.EDITED if edited else ApprovalStatus.APPROVED
         if edited:
             approval.payload = {**approval.payload, "sent_text": text}

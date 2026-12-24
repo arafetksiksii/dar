@@ -23,6 +23,7 @@ from dar_api.modules.audit.log import record
 from dar_api.modules.automation.jobs import JobRun
 from dar_api.modules.automation.models import NotificationKind
 from dar_api.modules.automation.notifications import notify
+from dar_api.modules.compliance.models import ConsentPurpose
 from dar_api.modules.conversations.guard import Outgoing, SendRefused, send
 from dar_api.modules.conversations.inbound import open_conversation
 from dar_api.modules.conversations.meta import window_open
@@ -48,6 +49,9 @@ class Message:
     template: str  # the approved template's name at Meta
     params: list[str]  # its body parameters, in order
     texts: dict[Language, str]  # free text in French, English and Arabic
+    purpose: ConsentPurpose = (
+        ConsentPurpose.SERVICE
+    )  # marketing needs consent at the guard
 
 
 class Route(enum.StrEnum):
@@ -220,16 +224,20 @@ async def _compose(
     chosen = route(target.window_open, target.language, derja is not None)
     if chosen is Route.TEXT:
         text = wording(message, target.language)
-        return Outgoing(text=text), text
+        return Outgoing(text=text, purpose=message.purpose), text
     if chosen is Route.DERJA and derja is not None:
         refs = RunRefs(run.agency_id, target.conversation_id)
         script = target.script or Script.ARABIC
         translated = await to_derja(derja, message.texts[Language.FR], script, refs)
         if translated.text is not None:
-            return Outgoing(text=translated.text), translated.text
+            return Outgoing(
+                text=translated.text, purpose=message.purpose, by_agent=True
+            ), translated.text
     # ponytail: a Derja text failing its check falls back to the template, not to a person.
     template = template_payload(message, target.language)
-    return Outgoing(template=template), wording(message, target.language)
+    return Outgoing(template=template, purpose=message.purpose), wording(
+        message, target.language
+    )
 
 
 async def _ask(

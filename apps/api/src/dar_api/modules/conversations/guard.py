@@ -4,7 +4,7 @@ The message row is committed as queued, under its idempotency key, before the tr
 so a retry or a crash mid-send finds the row and never sends a second time.
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID
@@ -15,7 +15,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from dar_api.core.sealing import unseal
 from dar_api.core.tenancy import scoped_session
+from dar_api.modules.agencies.models import Agency
 from dar_api.modules.audit.log import record
+from dar_api.modules.compliance.disclosure import disclosed, disclosure_line
+from dar_api.modules.compliance.models import ConsentPurpose
 from dar_api.modules.conversations.inbound import apply_waiting_statuses
 from dar_api.modules.conversations.meta import window_open
 from dar_api.modules.conversations.models import (
@@ -32,6 +35,7 @@ from dar_api.modules.conversations.transport import (
     TransportUnknown,
 )
 from dar_api.modules.customers.models import Customer
+from dar_api.modules.settings.router import settings_of
 
 
 class SendRefused(Exception):
@@ -40,10 +44,16 @@ class SendRefused(Exception):
 
 @dataclass(frozen=True)
 class Outgoing:
-    """Free-form text, or an approved template (name, language code, components)."""
+    """Free-form text, or an approved template (name, language code, components).
+
+    A marketing send needs the customer's marketing consent; `by_agent` marks text the agent wrote,
+    so the first such message in a conversation carries the AI disclosure.
+    """
 
     text: str | None = None
     template: dict[str, Any] | None = None
+    purpose: ConsentPurpose = ConsentPurpose.SERVICE
+    by_agent: bool = False
 
     @property
     def kind(self) -> MessageKind:
@@ -101,9 +111,10 @@ async def _queue(
     async with scoped_session(user_id=actor_id, agency_id=agency_id) as session:
         if existing := await _by_key(session, agency_id, key):
             return existing
-        conversation, connection, phone = await _recipient(
+        conversation, connection, customer = await _recipient(
             session, agency_id, conversation_id
         )
+        assert customer.phone is not None  # _recipient refuses a customer without one
         last_in = await _last_inbound_at(session, agency_id, conversation)
         if outgoing.kind is MessageKind.TEXT and not window_open(
             last_in, datetime.now(UTC)
@@ -111,6 +122,23 @@ async def _queue(
             raise SendRefused(
                 "The customer last wrote more than 24 hours ago, so WhatsApp only allows "
                 "an approved template until they write again."
+            )
+        if (
+            outgoing.purpose is ConsentPurpose.MARKETING
+            and customer.marketing_consent_at is None
+        ):
+            raise SendRefused(
+                "This customer has no marketing consent on record (or withdrew it), so a "
+                "marketing message cannot be sent to them."
+            )
+        disclose = (
+            outgoing.by_agent
+            and outgoing.text is not None
+            and conversation.ai_disclosed_at is None
+        )
+        if disclose:
+            outgoing = await _with_disclosure(
+                session, agency_id, conversation, customer, outgoing
             )
         message_id = await session.scalar(
             insert(Message)
@@ -138,13 +166,18 @@ async def _queue(
             actor_id=actor_id,
             action="message.queued",
             entity_id=message_id,
-            changes={"conversation_id": str(conversation.id), "kind": outgoing.kind},
+            changes={
+                "conversation_id": str(conversation.id),
+                "kind": outgoing.kind,
+                "purpose": outgoing.purpose,
+                "ai_disclosed": disclose,
+            },
         )
         return _Prepared(
             message_id,
             connection.phone_number_id,
             unseal(connection.access_token_sealed),
-            _payload(phone, outgoing),
+            _payload(customer.phone, outgoing),
         )
 
 
@@ -156,12 +189,30 @@ async def _by_key(session: AsyncSession, agency_id: UUID, key: str) -> Message |
     )
 
 
+async def _with_disclosure(
+    session: AsyncSession,
+    agency_id: UUID,
+    conversation: Conversation,
+    customer: Customer,
+    outgoing: Outgoing,
+) -> Outgoing:
+    """The agent's first text in a conversation opens with the AI disclosure, once."""
+    assert outgoing.text is not None
+    settings = await settings_of(session, agency_id)
+    agency = await session.scalar(select(Agency.name).where(Agency.id == agency_id))
+    line = disclosure_line(
+        settings.ai_disclosure, customer.language, customer.script, agency or ""
+    )
+    conversation.ai_disclosed_at = datetime.now(UTC)
+    return replace(outgoing, text=disclosed(outgoing.text, line))
+
+
 async def _recipient(
     session: AsyncSession, agency_id: UUID, conversation_id: UUID
-) -> tuple[Conversation, ChannelConnection, str]:
+) -> tuple[Conversation, ChannelConnection, Customer]:
     row = (
         await session.execute(
-            select(Conversation, ChannelConnection, Customer.phone)
+            select(Conversation, ChannelConnection, Customer)
             .join(ChannelConnection, ChannelConnection.id == Conversation.connection_id)
             .join(Customer, Customer.id == Conversation.customer_id)
             .where(
@@ -171,10 +222,10 @@ async def _recipient(
     ).one_or_none()
     if row is None:
         raise SendRefused("No such conversation.")
-    conversation, connection, phone = row
-    if not phone:
+    conversation, connection, customer = row
+    if not customer.phone:
         raise SendRefused("This customer has no phone number to send to.")
-    return conversation, connection, phone
+    return conversation, connection, customer
 
 
 async def _last_inbound_at(

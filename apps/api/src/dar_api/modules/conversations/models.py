@@ -107,6 +107,8 @@ class Conversation(Base, IdMixin, AgencyOwned, CreatedMixin):
     # Both kept so "unanswered" is a column comparison, not a scan of messages.
     last_inbound_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     last_outbound_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # When the agent first wrote here, saying it is an AI (EU AI Act Art. 50).
+    ai_disclosed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class Message(Base, IdMixin, AgencyOwned, CreatedMixin):

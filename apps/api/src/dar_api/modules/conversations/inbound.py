@@ -6,6 +6,7 @@ status that arrives before its message has its provider id is applied once the s
 
 import logging
 from collections import defaultdict
+from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID
 
@@ -14,6 +15,9 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from dar_api.core.tenancy import scope, scoped_session
+from dar_api.modules.compliance.consent import Change, record_consent
+from dar_api.modules.compliance.models import ConsentAction, ConsentPurpose
+from dar_api.modules.compliance.stop import is_stop
 from dar_api.modules.conversations.meta import (
     WebhookItem,
     inbound_content,
@@ -204,8 +208,38 @@ async def _apply_message(
             last_inbound_at=func.greatest(Conversation.last_inbound_at, at),
         )
     )
+    if content.kind is MessageKind.TEXT and content.body and is_stop(content.body):
+        # Meta's timestamp has whole seconds, so it could sort before a grant in the same second.
+        received = datetime.now(UTC)
+        await _opt_out(
+            session, agency_id, customer_id, inserted, payload["id"], received
+        )
     # TODO: answer voice notes and images once transcription lands; only text reaches the agent now.
     return inserted if content.kind is MessageKind.TEXT and content.body else None
+
+
+async def _opt_out(
+    session: AsyncSession,
+    agency_id: UUID,
+    customer_id: UUID,
+    message_id: UUID,
+    wamid: str,
+    at: datetime,
+) -> None:
+    """A STOP withdraws marketing consent at once (Law 2004-63 Art. 42); service replies go on."""
+    await record_consent(
+        session,
+        agency_id,
+        customer_id,
+        Change(
+            ConsentPurpose.MARKETING,
+            ConsentAction.WITHDRAWN,
+            channel=Channel.WHATSAPP,
+            evidence=f"WhatsApp message {wamid}",
+            at=at,
+            message_id=message_id,
+        ),
+    )
 
 
 async def _customer_for(

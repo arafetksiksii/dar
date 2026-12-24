@@ -45,3 +45,5 @@ class Customer(Base, IdMixin, AgencyOwned, CreatedMixin, UpdatedMixin):
     marketing_consent_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True)
     )
+    # Set by an erasure: the row stays for the legal ledgers, the identity on it is gone.
+    erased_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

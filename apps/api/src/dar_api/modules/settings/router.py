@@ -12,6 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from dar_api.modules.agencies.acting import ActingFor
 from dar_api.modules.agencies.models import MemberRole
+from dar_api.modules.compliance.disclosure import KEYS
 from dar_api.modules.customers.models import Language, Script
 from dar_api.modules.settings.models import AgencySettings
 
@@ -67,6 +68,8 @@ class SettingsOut(BaseModel):
     auto_stale_listings: bool
     channel_language: Language
     channel_script: Script
+    ai_disclosure: dict[str, str]
+    lead_retention_days: int
 
 
 class SettingsChanges(BaseModel):
@@ -92,6 +95,19 @@ class SettingsChanges(BaseModel):
     management_fee_rate: Rate | None = None
     channel_language: Language | None = None
     channel_script: Script | None = None
+    # Replaces the agency's own lines; keys are fr, en, ar, tn_derja_arabic, tn_derja_latin.
+    ai_disclosure: (
+        dict[str, Annotated[str, Field(min_length=1, max_length=300)]] | None
+    ) = None
+    lead_retention_days: Annotated[int, Field(ge=30, le=3650)] | None = None
+
+    @field_validator("ai_disclosure")
+    @classmethod
+    def known_languages(cls, lines: dict[str, str] | None) -> dict[str, str] | None:
+        unknown = set(lines or {}) - KEYS
+        if unknown:
+            raise ValueError(f"unknown language keys: {', '.join(sorted(unknown))}")
+        return lines
 
     @field_validator("time_zone")
     @classmethod
