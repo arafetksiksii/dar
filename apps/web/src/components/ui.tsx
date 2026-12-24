@@ -88,6 +88,13 @@ const TONES: Record<string, string> = {
   dismissed: "bg-neutral-100 text-neutral-700",
   match: "bg-red-50 text-red-700",
   clear: "bg-primary-50 text-primary-800",
+  published: "bg-primary-50 text-primary-800",
+  queued: "bg-sky-50 text-sky-800",
+  failed: "bg-red-50 text-red-700",
+  manual_required: "bg-amber-50 text-amber-800",
+  connected: "bg-primary-50 text-primary-800",
+  not_connected: "bg-neutral-100 text-neutral-700",
+  team: "bg-sky-50 text-sky-800",
 };
 
 /** Page sections as links, so each tab has its own address and the back button works. */

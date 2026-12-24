@@ -1,6 +1,7 @@
 "use client";
 
 import { PlusIcon } from "@heroicons/react/24/outline";
+import Link from "next/link";
 import { useState, type FormEvent } from "react";
 import {
   ApiError,
@@ -106,6 +107,7 @@ export function PropertiesScreen() {
                 <th className="px-4 py-3 text-right font-medium">Rooms</th>
                 <th className="px-4 py-3 font-medium">Status</th>
                 <th className="px-4 py-3 font-medium">Updated</th>
+                <th className="px-4 py-3 font-medium" aria-label="Listing" />
               </tr>
             </thead>
             <tbody className="divide-y divide-neutral-100">
@@ -142,6 +144,11 @@ export function PropertiesScreen() {
                     </label>
                   </td>
                   <td className="px-4 py-3 whitespace-nowrap text-neutral-500">{formatDate(p.updated_at)}</td>
+                  <td className="px-4 py-3 text-right" onClick={(e) => e.stopPropagation()}>
+                    <Link href={`/properties/${p.id}`} className="btn-ghost border border-neutral-200 px-2.5 py-1 text-xs">
+                      Listing
+                    </Link>
+                  </td>
                 </tr>
               ))}
             </tbody>
