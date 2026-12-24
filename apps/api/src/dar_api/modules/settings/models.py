@@ -2,7 +2,7 @@ from decimal import Decimal
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import ForeignKey, Numeric, Text, text
+from sqlalchemy import ARRAY, ForeignKey, Integer, Numeric, Text, text
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -18,7 +18,7 @@ DEFAULT_HOURS = (
 
 
 class AgencySettings(Base, UpdatedMixin):
-    """One row per agency: its time zone, working hours and the fee rates it charges by default."""
+    """One row per agency: time zone, hours, default fee rates, and when Dar acts by itself."""
 
     __tablename__ = "agency_settings"
 
@@ -41,3 +41,20 @@ class AgencySettings(Base, UpdatedMixin):
     management_fee_rate: Mapped[Decimal] = mapped_column(
         Numeric(6, 3), server_default="0.000"
     )
+    # Proactive work: lead times, then one switch per workflow. Every switch starts on, because
+    # Dar acts by itself unless the agency says otherwise.
+    rent_reminder_days_before: Mapped[int] = mapped_column(Integer, server_default="7")
+    rent_overdue_days: Mapped[list[int]] = mapped_column(
+        ARRAY(Integer), server_default="{3,10,30}"
+    )
+    viewing_confirm_hours: Mapped[int] = mapped_column(Integer, server_default="12")
+    renewal_lead_days: Mapped[int] = mapped_column(Integer, server_default="60")
+    unanswered_minutes: Mapped[int] = mapped_column(Integer, server_default="30")
+    stale_listing_days: Mapped[int] = mapped_column(Integer, server_default="30")
+    lead_recovery_limit: Mapped[int] = mapped_column(Integer, server_default="5")
+    auto_rent_reminders: Mapped[bool] = mapped_column(server_default=text("true"))
+    auto_viewing_reminders: Mapped[bool] = mapped_column(server_default=text("true"))
+    auto_renewals: Mapped[bool] = mapped_column(server_default=text("true"))
+    auto_lead_recovery: Mapped[bool] = mapped_column(server_default=text("true"))
+    auto_unanswered_alerts: Mapped[bool] = mapped_column(server_default=text("true"))
+    auto_stale_listings: Mapped[bool] = mapped_column(server_default=text("true"))

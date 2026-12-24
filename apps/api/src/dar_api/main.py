@@ -8,6 +8,7 @@ from dar_api.core.db import SessionLocal
 from dar_api.modules.agencies.router import router as agencies_router
 from dar_api.modules.agent.router import router as agent_router
 from dar_api.modules.alerts.router import router as alerts_router
+from dar_api.modules.automation.notifications import router as notifications_router
 from dar_api.modules.conversations.router import router as conversations_router
 from dar_api.modules.conversations.webhook import router as whatsapp_webhook
 from dar_api.modules.customers.router import router as customers_router
@@ -46,6 +47,7 @@ app.include_router(payments_router)
 app.include_router(sales_router)
 app.include_router(finance_router)
 app.include_router(alerts_router)
+app.include_router(notifications_router)
 
 
 @app.get("/health")

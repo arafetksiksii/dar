@@ -106,7 +106,13 @@ async def decide(approval_id: UUID, body: DecisionIn, acting: ActingFor) -> Appr
         raise HTTPException(409, "This approval is already decided.")
     if body.decision == "approve":
         text = body.text or str(approval.payload["text"])
-        await _send(acting, approval, text)
+        # Outside the window only the approved template can go; the member's own words cannot.
+        template = approval.payload.get("template") if body.text is None else None
+        await _send(
+            acting,
+            approval,
+            Outgoing(template=template) if template else Outgoing(text=text),
+        )
         edited = body.text is not None and body.text != approval.payload["text"]
         approval.status = ApprovalStatus.EDITED if edited else ApprovalStatus.APPROVED
         if edited:
@@ -120,7 +126,7 @@ async def decide(approval_id: UUID, body: DecisionIn, acting: ActingFor) -> Appr
     return ApprovalOut.model_validate(approval)
 
 
-async def _send(acting: ActingFor, approval: Approval, text: str) -> None:
+async def _send(acting: ActingFor, approval: Approval, outgoing: Outgoing) -> None:
     # Keyed on the approval: approving again after a crash finds the first send, never a second.
     try:
         message = await send(
@@ -128,7 +134,7 @@ async def _send(acting: ActingFor, approval: Approval, text: str) -> None:
             actor_id=acting.user_id,
             conversation_id=approval.conversation_id,
             idempotency_key=f"approval:{approval.id}",
-            outgoing=Outgoing(text=text),
+            outgoing=outgoing,
             transport=current_transport(),
         )
     except SendRefused as refused:

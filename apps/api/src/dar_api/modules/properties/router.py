@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 from typing import Annotated
 from uuid import UUID
@@ -9,6 +9,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
 from dar_api.modules.agencies.acting import ActingFor
+from dar_api.modules.automation.leads import Listed, offer_if_new
 from dar_api.modules.properties.models import (
     Deal,
     Property,
@@ -40,6 +41,7 @@ class PropertyFields(BaseModel):
     description: str | None = Field(default=None, max_length=10_000)
     agent_id: str | None = None
     owner_id: UUID | None = None
+    available_on: date | None = None
 
 
 class PropertyChanges(BaseModel):
@@ -62,6 +64,7 @@ class PropertyChanges(BaseModel):
     description: str | None = Field(default=None, max_length=10_000)
     agent_id: str | None = None
     owner_id: UUID | None = None
+    available_on: date | None = None
 
 
 # These columns are NOT NULL, so a null in a change is refused rather than written.
@@ -72,6 +75,7 @@ class PropertyOut(PropertyFields):
     model_config = ConfigDict(from_attributes=True)
 
     id: UUID
+    status_changed_at: datetime
     created_at: datetime
     updated_at: datetime
 
@@ -102,6 +106,7 @@ async def create_property(body: PropertyFields, acting: ActingFor) -> PropertyOu
     acting.session.add(prop)
     await _save(acting)
     await acting.session.refresh(prop)
+    await offer_if_new(acting.session, prop, before=None)
     acting.audit("property.created", prop.id, body.model_dump(mode="json"))
     return PropertyOut.model_validate(prop)
 
@@ -146,10 +151,12 @@ async def change_property(
     changes = body.model_dump(exclude_unset=True)
     if cleared := sorted(k for k, v in changes.items() if v is None and k in REQUIRED):
         raise HTTPException(422, f"These fields cannot be empty: {', '.join(cleared)}.")
+    before = Listed(prop.status, prop.price)
     for field, value in changes.items():
         setattr(prop, field, value)
     await _save(acting)
     await acting.session.refresh(prop)
+    await offer_if_new(acting.session, prop, before=before)
     acting.audit(
         "property.changed", prop.id, body.model_dump(mode="json", exclude_unset=True)
     )

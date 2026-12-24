@@ -60,6 +60,12 @@ class ActionType(enum.StrEnum):
         "commitment"  # a promise on the agency's behalf: a hold, a discount, terms
     )
     OUTSIDE_WINDOW = "outside_window"  # the customer last wrote more than 24 hours ago
+    # Messages Dar starts on its own, from the worker rather than a customer's message.
+    REMINDER = "reminder"  # rent due or overdue, a viewing tomorrow
+    RENEWAL_QUESTION = "renewal_question"  # asking a tenant whether they renew
+    LEAD_RECOVERY = (
+        "lead_recovery"  # offering a new or cheaper listing to a past enquirer
+    )
 
 
 class ApprovalStatus(enum.StrEnum):

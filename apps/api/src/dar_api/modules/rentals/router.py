@@ -10,10 +10,17 @@ from sqlalchemy.exc import IntegrityError
 
 from dar_api.core.lookup import owned
 from dar_api.modules.agencies.acting import Acting, ActingFor
+from dar_api.modules.automation.leads import Listed, offer_if_new
 from dar_api.modules.customers.models import Customer
 from dar_api.modules.properties.models import Property, PropertyStatus
 from dar_api.modules.rentals import money
-from dar_api.modules.rentals.models import Lease, LeaseStatus, Payment, RentDue
+from dar_api.modules.rentals.models import (
+    Lease,
+    LeaseStatus,
+    Payment,
+    RenewalAnswer,
+    RentDue,
+)
 from dar_api.modules.settings.router import settings_of, zone_of
 
 router = APIRouter(prefix="/leases", tags=["rentals"])
@@ -72,6 +79,8 @@ class LeaseOut(BaseModel):
     status: LeaseStatus
     notice_on: date | None
     renews_id: UUID | None
+    renewal_asked_at: datetime | None
+    renewal_answer: RenewalAnswer | None
     created_at: datetime
     updated_at: datetime
 
@@ -231,9 +240,11 @@ async def end_lease(lease_id: UUID, acting: ActingFor) -> LeaseOut:
     prop = await owned(
         acting.session, Property, lease.property_id, acting.agency_id, "property"
     )
+    before = Listed(prop.status, prop.price)
     if prop.status == PropertyStatus.RENTED:
         prop.status = PropertyStatus.AVAILABLE
     await _save(acting)
+    await offer_if_new(acting.session, prop, before=before)
     await acting.session.refresh(lease)
     acting.audit("lease.ended", lease.id, {"status": lease.status})
     return LeaseOut.model_validate(lease)

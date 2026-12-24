@@ -19,6 +19,10 @@ DEFAULTS: dict[ActionType, Autonomy] = {
     ActionType.UNSOURCED_FACT: Autonomy.ASK,
     ActionType.COMMITMENT: Autonomy.ASK,
     ActionType.OUTSIDE_WINDOW: Autonomy.ASK,
+    # Contract-based service messages go out on their own; marketing waits for a person.
+    ActionType.REMINDER: Autonomy.ACT,
+    ActionType.RENEWAL_QUESTION: Autonomy.ACT,
+    ActionType.LEAD_RECOVERY: Autonomy.ASK,
 }
 _RANK = {Autonomy.ACT: 0, Autonomy.ASK: 1, Autonomy.HUMAN: 2}
 
