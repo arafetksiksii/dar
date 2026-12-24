@@ -37,6 +37,8 @@ class JobKind(enum.StrEnum):
     LEAD_RECOVERY = "lead_recovery"  # one property became available or cheaper
     UNANSWERED = "unanswered"
     STALE_LISTINGS = "stale_listings"
+    RETENTION = "retention"  # leads past the agency's period are erased
+    PORTAL_SYNC = "portal_sync"
 
 
 class JobStatus(enum.StrEnum):
@@ -85,6 +87,7 @@ class NotificationKind(enum.StrEnum):
     UNANSWERED = "unanswered"
     STALE_LISTING = "stale_listing"
     UNDELIVERED = "undelivered"  # a customer message Dar could not send
+    VOICE_NOTE = "voice_note"  # a voice note Dar could not transcribe
 
 
 class Notification(Base, IdMixin, AgencyOwned, CreatedMixin):

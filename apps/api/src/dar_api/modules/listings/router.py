@@ -333,36 +333,17 @@ async def withdraw(
     return PublicationOut.model_validate(pub)
 
 
-# TODO: the worker branch calls this on a schedule for each agency; until then the dashboard does.
+# The worker runs the same sync every hour; this lets staff run it now.
 @router.post("/publications/sync")
 async def sync_all(
     acting: ActingFor, storage: StorageDep, adapters: AdaptersDep
 ) -> list[OutcomeOut]:
-    """Syncs every property with a publication that is live, queued or waiting on a person."""
-    property_ids = await acting.session.scalars(
-        select(Publication.property_id)
-        .where(
-            Publication.agency_id == acting.agency_id,
-            Publication.status.in_(
-                [
-                    PublicationStatus.PUBLISHED,
-                    PublicationStatus.DRAFT,
-                    PublicationStatus.FAILED,
-                    PublicationStatus.MANUAL_REQUIRED,
-                ]
-            ),
-        )
-        .distinct()
+    outcomes = await publishing.sync_agency(
+        agency_id=acting.agency_id,
+        actor=acting.user_id,
+        storage=storage,
+        adapters=adapters,
     )
-    outcomes = []
-    for property_id in property_ids.all():
-        outcomes += await publishing.sync_property(
-            agency_id=acting.agency_id,
-            actor=acting.user_id,
-            property_id=property_id,
-            storage=storage,
-            adapters=adapters,
-        )
     return [
         OutcomeOut(destination=o.destination, step=o.step, status=o.status)
         for o in outcomes

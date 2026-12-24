@@ -59,8 +59,9 @@ async def _leads(session: AsyncSession, agency_id: UUID) -> list[tuple[UUID, dat
 
 
 async def run_retention(agency_id: UUID, now: datetime) -> list[UUID]:
-    """Erases the agency's leads past its period, in one transaction; returns who was erased."""
-    # TODO: the worker's daily retention schedule calls this for each agency.
+    """Erases the agency's leads past its period, in one transaction; returns who was erased.
+
+    The worker runs it daily for every agency (JobKind.RETENTION)."""
     async with scoped_session(user_id=RETENTION_USER_ID, agency_id=agency_id) as s:
         days = (await settings_of(s, agency_id)).lead_retention_days
         due = past_retention(await _leads(s, agency_id), days, now)

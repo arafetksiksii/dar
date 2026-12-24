@@ -46,7 +46,7 @@ WEBHOOK_ACTOR = "whatsapp-webhook"
 
 
 async def receive(items: list[WebhookItem]) -> list[tuple[UUID, UUID]]:
-    """Returns (agency, message) for each new customer text, committed, for the agent to answer."""
+    """(agency, message) for each new customer text or voice note, committed, for the agent."""
     new: list[tuple[UUID, UUID]] = []
     by_number: dict[str, list[WebhookItem]] = defaultdict(list)
     for item in items:
@@ -130,7 +130,7 @@ async def apply_event(
 async def _apply(
     session: AsyncSession, agency_id: UUID, connection_id: UUID, event_key: str
 ) -> UUID | None:
-    """The new text message's id, when this event added one."""
+    """The new message's id, when this event added one the agent answers."""
     event = await session.scalar(
         select(InboundEvent)
         .where(InboundEvent.agency_id == agency_id, InboundEvent.event_key == event_key)
@@ -214,8 +214,11 @@ async def _apply_message(
         await _opt_out(
             session, agency_id, customer_id, inserted, payload["id"], received
         )
-    # TODO: answer voice notes and images once transcription lands; only text reaches the agent now.
-    return inserted if content.kind is MessageKind.TEXT and content.body else None
+    # A voice note is answered too: its turn transcribes it first.
+    answered = content.kind is MessageKind.AUDIO or (
+        content.kind is MessageKind.TEXT and bool(content.body)
+    )
+    return inserted if answered else None
 
 
 async def _opt_out(

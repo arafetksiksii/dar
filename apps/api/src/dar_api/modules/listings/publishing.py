@@ -406,6 +406,44 @@ async def sync_property(
         return [Outcome(p.destination, steps[p.id][1], p.status) for p in rows]
 
 
+async def sync_agency(
+    *,
+    agency_id: UUID,
+    actor: str,
+    storage: Storage,
+    adapters: dict[Destination, Adapter],
+) -> list[Outcome]:
+    """Syncs every property with a publication that is live, queued or waiting on a person."""
+    async with scoped_session(user_id=actor, agency_id=agency_id) as session:
+        property_ids = (
+            await session.scalars(
+                select(Publication.property_id)
+                .where(
+                    Publication.agency_id == agency_id,
+                    Publication.status.in_(
+                        [
+                            PublicationStatus.PUBLISHED,
+                            PublicationStatus.DRAFT,
+                            PublicationStatus.FAILED,
+                            PublicationStatus.MANUAL_REQUIRED,
+                        ]
+                    ),
+                )
+                .distinct()
+            )
+        ).all()
+    outcomes: list[Outcome] = []
+    for property_id in property_ids:
+        outcomes += await sync_property(
+            agency_id=agency_id,
+            actor=actor,
+            property_id=property_id,
+            storage=storage,
+            adapters=adapters,
+        )
+    return outcomes
+
+
 async def _call(
     agency_id: UUID, actor: str, remote: Remote, adapters: dict[Destination, Adapter]
 ) -> None:

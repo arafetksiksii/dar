@@ -28,7 +28,7 @@ from sqlalchemy import select
 
 from dar_api.core.config import get_settings
 from dar_api.modules.conversations.transport import FAKE
-from tests.whatsapp_payloads import signed, text_message
+from tests.whatsapp_payloads import signed, text_message, voice_message
 
 pytestmark = pytest.mark.skipif(
     not os.environ.get("RUN_DB_TESTS"), reason="needs a migrated database"
@@ -153,6 +153,20 @@ class Agency:
         )
         assert response.status_code == 200, response.text
         return wamid
+
+    async def customer_speaks(self, media_id: str = "MEDIA_ID") -> None:
+        payload = voice_message(
+            self.number,
+            wa_id="21622123456",
+            wamid=f"wamid.in.{uuid.uuid4().hex}",
+            media_id=media_id,
+            timestamp=int(time.time()),
+        )
+        raw, headers = signed(payload, SECRET)
+        response = await self.client.post(
+            "/webhooks/whatsapp", content=raw, headers=headers
+        )
+        assert response.status_code == 200, response.text
 
     async def get(self, path: str, **params: Any) -> Any:
         response = await self.client.get(path, headers=self.headers, params=params)
@@ -449,6 +463,90 @@ async def test_a_failing_model_is_recorded_and_the_turn_fails(
     [turn] = await agency.turns()
     assert turn.status == "failed" and "provider down" in (turn.error or "")
     assert FAKE.sent == []
+
+
+HEARD = "Bonjour, vous avez un S+3 à La Marsa?"
+
+
+def _ears(heard: list[ModelMessage], fails: bool = False) -> FunctionModel:
+    """The cheap Gemini model: transcribes audio (text output), extracts facts (tool output)."""
+
+    def answer(messages: list[ModelMessage], info: AgentInfo) -> ModelResponse:
+        if info.output_tools:
+            return _extractor(messages, info)
+        heard.extend(messages)
+        if fails:
+            raise RuntimeError("audio unreadable")
+        return ModelResponse(parts=[TextPart(HEARD)])
+
+    return FunctionModel(answer)
+
+
+async def test_a_voice_note_is_transcribed_answered_and_remembered(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from pydantic_ai import BinaryContent
+    from pydantic_ai.messages import UserPromptPart
+
+    from dar_api.core.tenancy import scoped_session
+    from dar_api.modules.memory.models import Chunk
+
+    operator, heard = FakeOperator(), []
+    _use(monkeypatch, replace(_models(operator), extractor=_ears(heard)))
+    user = _user()
+    async with _client(user) as client:
+        agency = await _agency(client, user)
+        await agency.customer_speaks()
+        [conversation] = await agency.get("/conversations")
+        messages = await agency.get(f"/conversations/{conversation['id']}/messages")
+        usage = await agency.get("/ai-runs/usage")
+    voice = messages[0]
+    assert (voice["kind"], voice["body"], voice["transcript"]) == ("audio", None, HEARD)
+    # Gemini got the bytes Meta served, typed the way it accepts.
+    [audio] = [
+        c
+        for m in heard
+        for p in getattr(m, "parts", [])
+        if isinstance(p, UserPromptPart)
+        for c in p.content
+        if isinstance(c, BinaryContent)
+    ]
+    assert (audio.data, audio.media_type) == (b"fake audio MEDIA_ID", "audio/ogg")
+    assert HEARD in operator.prompts[0]
+    assert {u["purpose"]: u["runs"] for u in usage} == {
+        "transcribe": 1,
+        "operator": 1,
+        "extract_facts": 1,
+    }
+    [turn] = await agency.turns()
+    assert turn.status == "sent" and len(FAKE.sent) == 1
+    async with scoped_session(user_id=user, agency_id=uuid.UUID(agency.id)) as s:
+        indexed = await s.scalars(
+            select(Chunk.body).where(Chunk.source_id == uuid.UUID(voice["id"]))
+        )
+        assert indexed.all() == [HEARD]
+
+
+async def test_an_untranscribable_voice_note_is_kept_and_staff_told(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _use(monkeypatch, replace(_models(), extractor=_ears([], fails=True)))
+    user = _user()
+    async with _client(user) as client:
+        agency = await _agency(client, user)
+        await agency.customer_speaks()
+        [conversation] = await agency.get("/conversations")
+        [voice] = await agency.get(f"/conversations/{conversation['id']}/messages")
+        [note] = await agency.get("/notifications")
+        [usage] = await agency.get("/ai-runs/usage")
+    assert (voice["kind"], voice["transcript"]) == ("audio", None)
+    assert (note["kind"], note["link"]) == (
+        "voice_note",
+        f"/inbox/{conversation['id']}",
+    )
+    assert (usage["purpose"], usage["runs"], usage["errors"]) == ("transcribe", 1, 1)
+    [turn] = await agency.turns()
+    assert turn.status == "failed" and FAKE.sent == []
 
 
 async def test_approvals_policies_and_runs_stay_in_their_agency(

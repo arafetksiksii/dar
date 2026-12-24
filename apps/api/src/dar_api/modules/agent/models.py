@@ -37,6 +37,7 @@ class RunPurpose(enum.StrEnum):
     DERJA = "derja"
     EXTRACT_FACTS = "extract_facts"
     LISTING_CONTENT = "listing_content"
+    TRANSCRIBE = "transcribe"
 
 
 class RunStatus(enum.StrEnum):
