@@ -1,6 +1,6 @@
 export type Role = "owner" | "manager" | "agent";
 export type Agency = { id: string; name: string; role: Role };
-export type Member = { user_id: string; email: string | null; role: Role };
+export type Member = { user_id: string; email: string | null; role: Role; compliance_officer?: boolean };
 
 export const DEALS = ["sale", "rent"] as const;
 export const KINDS = ["apartment", "house", "villa", "studio", "duplex", "land", "office", "shop"] as const;
@@ -52,7 +52,7 @@ export type CustomerFields = {
   notes: string | null;
   marketing_consent_at: string | null;
 };
-export type Customer = CustomerFields & { id: string; created_at: string; updated_at: string };
+export type Customer = CustomerFields & { id: string; created_at: string; updated_at: string; erased_at?: string | null };
 
 export type ConversationStatus = "open" | "closed";
 export type Direction = "in" | "out";
@@ -233,6 +233,12 @@ async function authHeaders(): Promise<Record<string, string>> {
 }
 
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const response = await call(path, init);
+  return (response.status === 204 ? undefined : await response.json()) as T;
+}
+
+/** A successful response as it came, for the few calls that are not JSON (a CSV, an empty 204). */
+async function call(path: string, init: RequestInit = {}): Promise<Response> {
   const headers: Record<string, string> = { ...(await authHeaders()) };
   if (agencyId) headers["X-Agency-Id"] = agencyId;
   if (init.body) headers["Content-Type"] = "application/json";
@@ -242,7 +248,7 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   } catch {
     throw new ApiError("Dar could not be reached. Check your connection and try again.", 0, null);
   }
-  if (response.ok) return (await response.json()) as T;
+  if (response.ok) return response;
   if (response.status === 401) onSignedOut();
   const body: unknown = await response.json().catch(() => null);
   throw new ApiError(errorMessage(body, response.status), response.status, response.headers.get("X-Request-ID"));
@@ -575,3 +581,103 @@ export const overdueRent = () => request<OverdueRent[]>("/alerts/overdue-rent");
 export const leasesEnding = (days = 60) => request<Lease[]>(`/alerts/leases-ending?days=${days}`);
 export const viewingsTomorrow = () => request<Viewing[]>("/alerts/viewings-tomorrow");
 export const stuckDeals = (days = 30) => request<Sale[]>(`/alerts/stuck-deals?days=${days}`);
+
+// Compliance: the consent ledger, erasure, AML on sales and the register of foreign providers.
+export const CONSENT_PURPOSES = ["marketing", "service"] as const;
+export const CONSENT_CHANNELS = ["whatsapp", "email", "phone", "form", "in_person", "staff"] as const;
+export const IDENTITY_DOCUMENTS = ["cin", "passport", "residence_permit", "company_registration"] as const;
+export const SUSPICION_STATUSES = ["open", "reported", "dismissed"] as const;
+export type ConsentPurpose = (typeof CONSENT_PURPOSES)[number];
+export type ConsentAction = "granted" | "withdrawn";
+export type ConsentChannel = (typeof CONSENT_CHANNELS)[number];
+export type IdentityDocument = (typeof IDENTITY_DOCUMENTS)[number];
+export type SuspicionStatus = (typeof SUSPICION_STATUSES)[number];
+export type NewConsent = {
+  purpose: ConsentPurpose;
+  action: ConsentAction;
+  channel: ConsentChannel;
+  evidence: string;
+  at: string;
+  wording_shown: string | null;
+};
+export type ConsentEvent = Omit<NewConsent, "channel"> & {
+  id: string;
+  channel: string;
+  message_id: string | null;
+  recorded_by: string | null;
+  created_at: string;
+};
+export type Erasure = { delete: Record<string, number>; redact: Record<string, number>; keep: Record<string, string>; erased: boolean };
+export type BeneficialOwner = {
+  full_name: string;
+  nationality: string;
+  document_type: IdentityDocument;
+  document_number: string;
+  share_percent: number;
+};
+export type NewKyc = {
+  sale_id: string;
+  customer_id: string;
+  party: "buyer" | "seller";
+  document_type: IdentityDocument;
+  document_number: string;
+  nationality: string;
+  address: string;
+  is_company: boolean;
+  company_name: string | null;
+  beneficial_owners: BeneficialOwner[];
+  pep: boolean;
+};
+export type Screening = {
+  id: string;
+  provider: string;
+  lists: string[];
+  names: string[];
+  hit: boolean;
+  matches: { name?: string; list?: string }[];
+  screened_by: string;
+  created_at: string;
+};
+export type Kyc = NewKyc & { id: string; recorded_by: string; retain_until: string; created_at: string; screenings: Screening[] };
+export type NewSuspicion = { sale_id: string | null; customer_id: string | null; reason: string };
+export type Suspicion = NewSuspicion & {
+  id: string;
+  raised_by: string;
+  status: SuspicionStatus;
+  reviewed_by: string | null;
+  reported_to_ctaf_at: string | null;
+  created_at: string;
+  updated_at: string;
+};
+export type ProcessorFields = {
+  name: string;
+  country: string;
+  purpose: string;
+  data_sent: string;
+  inpdp_authorisation_ref: string | null;
+  inpdp_authorised_on: string | null;
+};
+export type Processor = ProcessorFields & { id: string; updated_at: string };
+
+export const listConsents = (customerId: string) => request<ConsentEvent[]>(`/customers/${customerId}/consents`);
+export const recordConsent = (customerId: string, fields: NewConsent) =>
+  request<ConsentEvent>(`/customers/${customerId}/consents`, send("POST", fields));
+export const previewErasure = (customerId: string) => request<Erasure>(`/customers/${customerId}/erasure`);
+export const eraseCustomer = (customerId: string) => request<Erasure>(`/customers/${customerId}/erasure`, { method: "POST" });
+
+export const listKyc = (filters: { sale_id?: string; customer_id?: string }) =>
+  request<Kyc[]>(`/aml/kyc${queryString({ ...filters, limit: "200" })}`);
+export const recordKyc = (fields: NewKyc) => request<Kyc>("/aml/kyc", send("POST", fields));
+export const rescreen = (kycId: string) => request<Screening>(`/aml/kyc/${kycId}/screenings`, { method: "POST" });
+export const raiseSuspicion = (fields: NewSuspicion) => request<{ id: string }>("/aml/suspicions", send("POST", fields));
+export const listSuspicions = (status: SuspicionStatus | "") =>
+  request<Suspicion[]>(`/aml/suspicions${queryString({ status, limit: "200" })}`);
+export const reviewSuspicion = (id: string, changes: { status?: SuspicionStatus; reported_to_ctaf_at?: string | null }) =>
+  request<Suspicion>(`/aml/suspicions/${id}`, send("PATCH", changes));
+
+export const listProcessors = () => request<Processor[]>("/compliance/processors");
+export const exportProcessors = async () => (await call("/compliance/processors/export")).text();
+export const addProcessor = (fields: ProcessorFields) => request<Processor>("/compliance/processors", send("POST", fields));
+export const changeProcessor = (id: string, changes: Partial<Omit<ProcessorFields, "name">>) =>
+  request<Processor>(`/compliance/processors/${id}`, send("PATCH", changes));
+export const removeProcessor = (id: string) => request<undefined>(`/compliance/processors/${id}`, { method: "DELETE" });
