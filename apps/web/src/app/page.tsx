@@ -1,5 +1,5 @@
-import { redirect } from "next/navigation";
+import { TodayScreen } from "@/components/today";
 
-export default function Home() {
-  redirect("/inbox");
+export default function TodayPage() {
+  return <TodayScreen />;
 }
