@@ -241,7 +241,8 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
 async function call(path: string, init: RequestInit = {}): Promise<Response> {
   const headers: Record<string, string> = { ...(await authHeaders()) };
   if (agencyId) headers["X-Agency-Id"] = agencyId;
-  if (init.body) headers["Content-Type"] = "application/json";
+  // A FormData body (a photo upload) sets its own multipart type and boundary.
+  if (typeof init.body === "string") headers["Content-Type"] = "application/json";
   let response: Response;
   try {
     response = await fetch(`${BASE}${path}`, { ...init, headers });
@@ -681,3 +682,154 @@ export const addProcessor = (fields: ProcessorFields) => request<Processor>("/co
 export const changeProcessor = (id: string, changes: Partial<Omit<ProcessorFields, "name">>) =>
   request<Processor>(`/compliance/processors/${id}`, send("PATCH", changes));
 export const removeProcessor = (id: string) => request<undefined>(`/compliance/processors/${id}`, { method: "DELETE" });
+// Automation: what Dar tells staff, and when its jobs run on their own.
+export type Notification = {
+  id: string;
+  user_id: string | null;
+  kind: string;
+  title: string;
+  body: string;
+  link: string | null;
+  read_at: string | null;
+  created_at: string;
+};
+export const listNotifications = (unread = false, limit = 50) =>
+  request<Notification[]>(`/notifications?limit=${limit}${unread ? "&unread=true" : ""}`);
+export const markNotificationRead = (id: string) => request<Notification>(`/notifications/${id}/read`, { method: "POST" });
+export const markAllNotificationsRead = () => request<{ read: number }>("/notifications/read", { method: "POST" });
+
+export type AutomationSettings = {
+  rent_reminder_days_before: number;
+  rent_overdue_days: number[];
+  viewing_confirm_hours: number;
+  renewal_lead_days: number;
+  unanswered_minutes: number;
+  stale_listing_days: number;
+  lead_recovery_limit: number;
+  auto_rent_reminders: boolean;
+  auto_viewing_reminders: boolean;
+  auto_renewals: boolean;
+  auto_lead_recovery: boolean;
+  auto_unanswered_alerts: boolean;
+  auto_stale_listings: boolean;
+};
+// The same /settings row as getSettings, read and written for its automation fields only.
+export const getAutomation = () => request<AutomationSettings>("/settings");
+export const changeAutomation = (changes: Partial<AutomationSettings>) =>
+  request<AutomationSettings>("/settings", send("PATCH", changes));
+
+// Listings: photos, where each property is published, the copy written for it and the posting calendar.
+export const DESTINATIONS = [
+  "tayara",
+  "mubawab",
+  "website",
+  "facebook",
+  "instagram",
+  "tunisie_annonce",
+  "menzili",
+  "afariat",
+  "facebook_groups",
+] as const;
+export const PUBLICATION_STATUSES = ["draft", "queued", "published", "failed", "withdrawn", "manual_required"] as const;
+export type Destination = (typeof DESTINATIONS)[number];
+export type PublicationStatus = (typeof PUBLICATION_STATUSES)[number];
+export type Photo = {
+  id: string;
+  property_id: string;
+  position: number;
+  width: number;
+  height: number;
+  caption: string | null;
+  urls: Record<"large" | "medium" | "thumb" | "social" | "original", string>;
+  created_at: string;
+};
+export type ManualTask = { kind: "post" | "update" | "withdraw"; text: string; checklist: string[]; photos: string[] };
+export type Publication = {
+  id: string;
+  property_id: string;
+  destination: Destination;
+  status: PublicationStatus;
+  external_id: string | null;
+  external_url: string | null;
+  last_synced_at: string | null;
+  error: string | null;
+  manual_task: ManualTask | null;
+  updated_at: string;
+};
+export type SyncOutcome = { destination: Destination; step: string; status: PublicationStatus };
+export type Resolution = { status: "published" | "withdrawn" | "failed"; external_url: string | null; external_id: string | null };
+export type ContentStatus = "pending" | "approved" | "rejected";
+export type ListingContent = {
+  id: string;
+  property_id: string;
+  destination: Destination;
+  language: string;
+  script: string | null;
+  body: string;
+  draft: string | null;
+  status: ContentStatus;
+  level: Autonomy;
+  checks: { problems?: string[]; unsourced?: unknown[]; derja?: string } & Record<string, unknown>;
+  decided_by: string | null;
+  decided_at: string | null;
+  created_at: string;
+};
+export type PostStatus = "scheduled" | "done" | "failed" | "cancelled";
+export type NewPost = { property_id: string; destination: Destination; content_id: string | null; run_at: string };
+export type ScheduledPost = NewPost & { id: string; status: PostStatus; error: string | null; created_by: string };
+export type PublishingConnection = {
+  destination: Destination;
+  account_id: string | null;
+  connected: boolean;
+  settings: Record<string, unknown>;
+  feed_url?: string | null;
+};
+
+export const listPhotos = (propertyId: string) => request<Photo[]>(`/properties/${propertyId}/photos`);
+export function uploadPhoto(propertyId: string, file: File, caption: string | null) {
+  const body = new FormData();
+  body.append("file", file);
+  if (caption) body.append("caption", caption);
+  return request<Photo>(`/properties/${propertyId}/photos`, { method: "POST", body });
+}
+export const changePhoto = (propertyId: string, id: string, caption: string | null) =>
+  request<Photo>(`/properties/${propertyId}/photos/${id}`, send("PATCH", { caption }));
+export const orderPhotos = (propertyId: string, photoIds: string[]) =>
+  request<Photo[]>(`/properties/${propertyId}/photos/order`, send("PUT", { photo_ids: photoIds }));
+export const deletePhoto = (propertyId: string, id: string) =>
+  request<void>(`/properties/${propertyId}/photos/${id}`, { method: "DELETE" });
+
+export const propertyPublications = (propertyId: string) => request<Publication[]>(`/properties/${propertyId}/publications`);
+export const listPublications = (filters: { destination?: Destination | ""; status?: PublicationStatus | "" }) =>
+  request<Publication[]>(`/publications${queryString({ ...filters, limit: "500" })}`);
+export const publish = (propertyId: string, destination: Destination) =>
+  request<Publication>(`/properties/${propertyId}/publications/${destination}`, { method: "POST" });
+export const withdraw = (propertyId: string, destination: Destination) =>
+  request<Publication>(`/properties/${propertyId}/publications/${destination}/withdraw`, { method: "POST" });
+export const syncProperty = (propertyId: string) =>
+  request<SyncOutcome[]>(`/properties/${propertyId}/publications/sync`, { method: "POST" });
+export const syncAll = () => request<SyncOutcome[]>("/publications/sync", { method: "POST" });
+export const resolvePublication = (id: string, resolution: Resolution) =>
+  request<Publication>(`/publications/${id}/resolve`, send("POST", resolution));
+
+export const generateContent = (propertyId: string, destinations: Destination[]) =>
+  request<ListingContent[]>(`/properties/${propertyId}/content`, send("POST", { destinations }));
+export const listContent = (propertyId: string, filters: { destination?: Destination; status?: ContentStatus } = {}) =>
+  request<ListingContent[]>(`/properties/${propertyId}/content${queryString(filters)}`);
+export const decideContent = (id: string, decision: "approve" | "reject", text?: string) =>
+  request<ListingContent>(`/listing-content/${id}/decision`, send("POST", text === undefined ? { decision } : { decision, text }));
+
+export const listCalendar = (start: string, end: string) =>
+  request<ScheduledPost[]>(`/calendar?start=${encodeURIComponent(start)}&end=${encodeURIComponent(end)}`);
+export const schedulePost = (fields: NewPost) => request<ScheduledPost>("/calendar", send("POST", fields));
+export const cancelPost = (id: string) => request<ScheduledPost>(`/calendar/${id}/cancel`, { method: "POST" });
+export const runDuePosts = () =>
+  request<{ post_id: string; status: PostStatus; error: string | null }[]>("/calendar/run-due", { method: "POST" });
+
+export const listPublishingConnections = () => request<PublishingConnection[]>("/publishing/connections");
+export const connectDestination = (
+  destination: Destination,
+  fields: { account_id: string | null; token: string | null; settings: Record<string, unknown> },
+) => request<PublishingConnection>(`/publishing/connections/${destination}`, send("PUT", fields));
+export const disconnectDestination = (destination: Destination) =>
+  request<void>(`/publishing/connections/${destination}`, { method: "DELETE" });

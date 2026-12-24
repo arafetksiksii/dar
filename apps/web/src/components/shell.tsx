@@ -13,6 +13,7 @@ import {
   CpuChipIcon,
   HomeModernIcon,
   KeyIcon,
+  MegaphoneIcon,
   ShieldCheckIcon,
   SunIcon,
   UserGroupIcon,
@@ -23,6 +24,7 @@ import { usePathname } from "next/navigation";
 import { useState, type ReactNode } from "react";
 import { getSettings } from "@/lib/api";
 import { setTimeZone } from "@/lib/format";
+import { NotificationBell } from "./automation";
 import { useLoad } from "./feedback";
 import { CreateAgency, useSession } from "./session";
 import { Bar, label, Sheet } from "./ui";
@@ -41,6 +43,7 @@ const NAV = [
     group: "Records",
     items: [
       { href: "/properties", name: "Properties", Icon: HomeModernIcon },
+      { href: "/listings", name: "Listings", Icon: MegaphoneIcon },
       { href: "/customers", name: "Customers", Icon: UsersIcon },
       { href: "/rentals", name: "Rentals", Icon: KeyIcon },
       { href: "/sales", name: "Sales", Icon: BanknotesIcon },
@@ -103,6 +106,7 @@ export function Shell({ children }: { children: ReactNode }) {
                 development sign-in
               </span>
             )}
+            <NotificationBell />
             <span className="hidden max-w-40 truncate text-neutral-600 sm:inline">{name}</span>
             <button type="button" onClick={signOut} className="btn-ghost p-2" aria-label="Sign out" title="Sign out">
               <ArrowRightStartOnRectangleIcon className="size-5" />

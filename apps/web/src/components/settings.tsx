@@ -199,6 +199,9 @@ export function SettingsScreen() {
   return (
     <>
       <PageHeader title="Settings">
+        <Link href="/settings/automation" className="btn-ghost border border-neutral-200">
+          Automation
+        </Link>
         <Link href="/approvals/policies" className="btn-ghost border border-neutral-200">
           Agent rules
         </Link>
