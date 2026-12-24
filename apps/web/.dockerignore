@@ -1,0 +1,10 @@
+# Secrets never enter the image: standalone output would copy a .env into it.
+.env
+.env.*
+node_modules
+.next
+coverage
+*.tsbuildinfo
+next-env.d.ts
+Dockerfile
+.dockerignore

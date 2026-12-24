@@ -12,11 +12,13 @@ COPY migrations ./migrations
 COPY src ./src
 RUN uv sync --frozen --no-dev
 
-RUN useradd --create-home dar
+# The app creates media/ at start when MEDIA_STORAGE=local, so the non-root user must own it.
+RUN useradd --create-home dar && mkdir media && chown dar media
 USER dar
 ENV PATH="/app/.venv/bin:$PATH"
 EXPOSE 8000
-# Migrations are additive, so applying them before the new code starts is safe for a single instance.
-CMD ["sh", "-c", "alembic upgrade head && uvicorn dar_api.main:app --host 0.0.0.0 --port ${PORT:-8000} --proxy-headers"]
-# The worker is the same image with another command: run it as a second service with
+# One image, three commands. Migrations run as the owner (MIGRATION_DATABASE_URL), before a deploy:
+#   alembic upgrade head
+# The worker, as its own service on DATABASE_URL (dar_app):
 #   python -m dar_api.worker
+CMD ["sh", "-c", "exec uvicorn dar_api.main:app --host 0.0.0.0 --port ${PORT:-8000} --proxy-headers"]

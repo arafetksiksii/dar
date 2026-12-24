@@ -1,0 +1,83 @@
+# Local full stack: docker compose up --build. Copy apps/api/.env.example and apps/web/.env.example
+# to .env first; the values below point the services at the local database instead.
+x-api: &api
+  build: apps/api
+  image: dar-api
+  env_file: apps/api/.env
+  environment: &api-env
+    # Never production here, so nothing is sent or published for real by accident.
+    ENVIRONMENT: development
+    DATABASE_URL: postgresql://dar_app:app@db:5432/postgres
+    AUTH_ISSUER: http://localhost:5000
+    AUTH_JWKS_URL: http://web:5000/api/auth/jwks
+
+services:
+  db:
+    image: pgvector/pgvector:pg18
+    environment:
+      POSTGRES_PASSWORD: owner
+    ports: ["5432:5432"]
+    volumes: ["pgdata:/var/lib/postgresql"]
+    configs:
+      - source: dar-app-role
+        target: /docker-entrypoint-initdb.d/dar_app.sql
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  # Migrations run as the owner; the app runs as dar_app, which row-level security binds.
+  migrate:
+    <<: *api
+    environment:
+      <<: *api-env
+      MIGRATION_DATABASE_URL: postgresql://postgres:owner@db:5432/postgres
+    command: ["alembic", "upgrade", "head"]
+    depends_on:
+      db: { condition: service_healthy }
+
+  # Better Auth's tables, in the auth schema. Skipped when sign-in is not configured.
+  auth-migrate:
+    build: { context: apps/web, target: build }
+    env_file: apps/web/.env
+    environment:
+      DATABASE_URL: postgresql://postgres:owner@db:5432/postgres
+    command: ["sh", "-c", "[ -z \"$$BETTER_AUTH_SECRET\" ] || node scripts/migrate-auth.mts"]
+    depends_on:
+      db: { condition: service_healthy }
+
+  api:
+    <<: *api
+    ports: ["8000:8000"]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+
+  worker:
+    <<: *api
+    command: ["python", "-m", "dar_api.worker"]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+
+  web:
+    build:
+      context: apps/web
+      args:
+        API_URL: http://api:8000
+    env_file: apps/web/.env
+    environment:
+      DATABASE_URL: postgresql://postgres:owner@db:5432/postgres
+      BETTER_AUTH_URL: http://localhost:5000
+    ports: ["5000:5000"]
+    depends_on:
+      api: { condition: service_started }
+      auth-migrate: { condition: service_completed_successfully }
+
+configs:
+  # Created before the first migration, which keeps an existing dar_app and only grants to it.
+  dar-app-role:
+    content: |
+      CREATE ROLE dar_app LOGIN PASSWORD 'app';
+
+volumes:
+  pgdata:
