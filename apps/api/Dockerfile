@@ -18,3 +18,5 @@ ENV PATH="/app/.venv/bin:$PATH"
 EXPOSE 8000
 # Migrations are additive, so applying them before the new code starts is safe for a single instance.
 CMD ["sh", "-c", "alembic upgrade head && uvicorn dar_api.main:app --host 0.0.0.0 --port ${PORT:-8000} --proxy-headers"]
+# The worker is the same image with another command: run it as a second service with
+#   python -m dar_api.worker

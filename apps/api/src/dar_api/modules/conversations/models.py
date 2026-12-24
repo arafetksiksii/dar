@@ -161,3 +161,7 @@ class InboundEvent(Base, IdMixin, AgencyOwned):
     )
     processed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     error: Mapped[str | None] = mapped_column(Text)
+    # The number it arrived on, so the worker can apply an event the webhook left unapplied.
+    connection_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("channel_connections.id")
+    )

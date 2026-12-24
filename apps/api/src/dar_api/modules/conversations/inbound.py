@@ -54,7 +54,9 @@ async def receive(items: list[WebhookItem]) -> list[tuple[UUID, UUID]]:
             continue
         agency_id, connection_id = stored
         for item in group:
-            if message_id := await _apply_safely(agency_id, connection_id, item):
+            if message_id := await apply_event(
+                agency_id, connection_id, item.event_key
+            ):
                 new.append((agency_id, message_id))
     return new
 
@@ -86,6 +88,7 @@ async def _store(number: str, items: list[WebhookItem]) -> tuple[UUID, UUID] | N
                         "kind": i.kind,
                         "provider_message_id": i.provider_message_id,
                         "payload": i.payload,
+                        "connection_id": connection.id,
                     }
                     for i in items
                 ]
@@ -95,17 +98,17 @@ async def _store(number: str, items: list[WebhookItem]) -> tuple[UUID, UUID] | N
         return agency_id, connection.id
 
 
-async def _apply_safely(
-    agency_id: UUID, connection_id: UUID, item: WebhookItem
+async def apply_event(
+    agency_id: UUID, connection_id: UUID, event_key: str
 ) -> UUID | None:
     try:
         async with scoped_session(
             user_id=WEBHOOK_ACTOR, agency_id=agency_id
         ) as session:
-            return await _apply(session, agency_id, connection_id, item.event_key)
+            return await _apply(session, agency_id, connection_id, event_key)
     except Exception as error:
         # The raw item is kept, so the error is recorded beside it for a later re-apply.
-        log.exception("inbound event %s failed", item.event_key)
+        log.exception("inbound event %s failed", event_key)
         async with scoped_session(
             user_id=WEBHOOK_ACTOR, agency_id=agency_id
         ) as session:
@@ -113,7 +116,7 @@ async def _apply_safely(
                 update(InboundEvent)
                 .where(
                     InboundEvent.agency_id == agency_id,
-                    InboundEvent.event_key == item.event_key,
+                    InboundEvent.event_key == event_key,
                 )
                 .values(error=str(error)[:2000])
             )
@@ -170,7 +173,7 @@ async def _apply_message(
     customer_id = await _customer_for(
         session, agency_id, phone, payload.get("profile_name")
     )
-    conversation_id = await _open_conversation(
+    conversation_id = await open_conversation(
         session, agency_id, connection_id, customer_id
     )
     content = inbound_content(payload)
@@ -224,7 +227,7 @@ async def _customer_for(
     return found
 
 
-async def _open_conversation(
+async def open_conversation(
     session: AsyncSession, agency_id: UUID, connection_id: UUID, customer_id: UUID
 ) -> UUID:
     await session.execute(

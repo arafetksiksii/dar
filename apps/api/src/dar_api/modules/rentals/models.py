@@ -38,6 +38,12 @@ class LeaseStatus(enum.StrEnum):
     RENEWED = "renewed"  # carried on by the lease that renewed it
 
 
+class RenewalAnswer(enum.StrEnum):
+    RENEW = "renew"
+    LEAVING = "leaving"
+    UNDECIDED = "undecided"
+
+
 class PaymentMethod(enum.StrEnum):
     CASH = "cash"
     CHEQUE = "cheque"
@@ -82,6 +88,11 @@ class Lease(Base, IdMixin, AgencyOwned, CreatedMixin, UpdatedMixin):
     )
     notice_on: Mapped[date | None] = mapped_column(Date)
     renews_id: Mapped[UUID | None] = mapped_column(ForeignKey("leases.id"))
+    # The renewal workflow's state: when the tenant was asked, and what they answered.
+    renewal_asked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    renewal_answer: Mapped[RenewalAnswer | None] = mapped_column(
+        pg_enum(RenewalAnswer, "renewal_answer")
+    )
 
 
 class RentDue(Base, IdMixin, AgencyOwned):

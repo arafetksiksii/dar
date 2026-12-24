@@ -1,8 +1,20 @@
 import enum
+from datetime import date, datetime
 from decimal import Decimal
 from uuid import UUID
 
-from sqlalchemy import ARRAY, ForeignKey, Index, Numeric, String, Text, UniqueConstraint
+from sqlalchemy import (
+    ARRAY,
+    Date,
+    DateTime,
+    ForeignKey,
+    Index,
+    Numeric,
+    String,
+    Text,
+    UniqueConstraint,
+    func,
+)
 from sqlalchemy.orm import Mapped, mapped_column
 
 from dar_api.core.models import (
@@ -69,3 +81,9 @@ class Property(Base, IdMixin, AgencyOwned, CreatedMixin, UpdatedMixin):
     # The agent in charge of it; any member may still work on it.
     agent_id: Mapped[str | None] = mapped_column(ForeignKey("users.id"))
     owner_id: Mapped[UUID | None] = mapped_column(ForeignKey("customers.id"))
+    # How long a listing has sat in its status: stale-listing alerts count from here.
+    status_changed_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+    # Set while let when the tenant is leaving: the day it frees up, so it can be offered early.
+    available_on: Mapped[date | None] = mapped_column(Date)
