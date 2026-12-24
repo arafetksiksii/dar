@@ -297,6 +297,19 @@ async def test_a_price_not_in_the_database_waits_for_approval(
     assert turn.status == "awaiting_approval"
 
 
+async def test_repeating_the_customers_own_figure_is_not_an_invention(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    reply = "Pour votre budget de 2000 DT : le S+3 réf A-102 est à 1800 DT par mois."
+    _use(monkeypatch, _models(FakeOperator(reply=reply)))
+    user = _user()
+    async with _client(user) as client:
+        agency = await _agency(client, user)
+        await agency.customer_writes("Un S+3 à La Marsa, budget 2000 DT ?")
+    [turn] = await agency.turns()
+    assert (turn.status, turn.checks["unsourced"]) == ("sent", [])
+
+
 async def test_a_commitment_asks_and_a_rejection_sends_nothing(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

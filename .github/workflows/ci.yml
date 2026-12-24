@@ -31,9 +31,9 @@ jobs:
         with:
           version: "0.13.13"
       - run: uv sync --frozen
-      - run: uv run ruff format --check src tests migrations
-      - run: uv run ruff check src tests
-      - run: uv run mypy src
+      - run: uv run ruff format --check src tests migrations evals
+      - run: uv run ruff check src tests evals
+      - run: uv run mypy src evals
       - run: uv run alembic upgrade head
       - run: psql "$MIGRATION_DATABASE_URL" -c "ALTER ROLE dar_app LOGIN PASSWORD 'app'"
       - run: uv run pytest -q

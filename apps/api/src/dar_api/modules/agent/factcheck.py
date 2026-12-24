@@ -33,7 +33,8 @@ _ISO_DATE = re.compile(r"(?<!\d)(\d{4})-(\d{1,2})-(\d{1,2})(?!\d)")
 _NUMERIC_DATE = re.compile(
     r"(?<!\d)(\d{1,2})(?:/(\d{1,2})(?:/(\d{2,4}))?|([.-])(\d{1,2})\4(\d{4}))(?!\d)"
 )
-_TIME = re.compile(r"(?<![\d:])([01]?\d|2[0-3])\s?[hH:]\s?([0-5]\d)?(?![\d:])")
+# A Latin letter before the digit makes it Arabizi ("m3ah", "mta3 fivri"), not a time or a date.
+_TIME = re.compile(r"(?<![\d:A-Za-zÀ-ÿ])([01]?\d|2[0-3])\s?[hH:]\s?([0-5]\d)?(?![\d:])")
 # Arabic prefixes cling to numbers ("ب1200", "for 1200"); only a Latin letter before a digit
 # makes it part of a word ("m2", Arabizi).
 _NUMBER = re.compile(
@@ -60,7 +61,7 @@ _MONTHS = {
 _MONTH_OF = {name: month for month, names in _MONTHS.items() for name in names.split()}
 _MONTH_NAMES = "|".join(sorted(map(re.escape, _MONTH_OF), key=len, reverse=True))
 _DAY_MONTH = re.compile(
-    rf"(?<!\d)(\d{{1,2}})(?:er|st|nd|rd|th)?\s+(?:de\s+)?({_MONTH_NAMES})\.?(?![^\W\d_])"
+    rf"(?<![A-Za-zÀ-ÿ\d])(\d{{1,2}})(?:er|st|nd|rd|th)?\s+(?:de\s+)?({_MONTH_NAMES})\.?(?![^\W\d_])"
     r"(?:\s+(\d{4})(?!\d))?",
     re.IGNORECASE,
 )

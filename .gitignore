@@ -17,3 +17,6 @@ node_modules/
 
 # Listing photos stored locally in development
 apps/api/media/
+
+# Eval reports, written on each run
+apps/api/evals/results/
