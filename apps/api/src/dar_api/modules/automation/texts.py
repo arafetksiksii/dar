@@ -7,6 +7,7 @@ from datetime import date, datetime
 from decimal import Decimal
 
 from dar_api.modules.automation.outreach import Message
+from dar_api.modules.compliance.models import ConsentPurpose
 from dar_api.modules.customers.models import Language
 from dar_api.modules.properties.models import Deal, Property, PropertyKind
 
@@ -122,6 +123,7 @@ def new_listing(prop: Property, available_on: date | None) -> Message:
             Language.AR: f"مرحبا، عقار يناسب بحثكم: {title}، {where}، {price}. "
             "هل ترغبون في زيارته؟",
         },
+        ConsentPurpose.MARKETING,
     )
 
 

@@ -2,7 +2,7 @@ import enum
 from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import DateTime, ForeignKey, String, Text, func
+from sqlalchemy import Boolean, DateTime, ForeignKey, String, Text, func, text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from dar_api.core.models import Base, CreatedMixin, IdMixin, pg_enum
@@ -41,6 +41,10 @@ class Member(Base):
         ForeignKey("users.id"), primary_key=True, index=True
     )
     role: Mapped[MemberRole] = mapped_column(pg_enum(MemberRole, "member_role"))
+    # The AML order asks for a compliance officer, who reads the suspicion register whatever their role.
+    compliance_officer: Mapped[bool] = mapped_column(
+        Boolean, server_default=text("false")
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )

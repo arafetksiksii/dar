@@ -221,7 +221,9 @@ async def test_an_enquiry_with_database_facts_is_answered_once(
         )
         usage = await agency.get("/ai-runs/usage")
         customers = await agency.get("/customers")
-    assert [s["text"]["body"] for s in FAKE.sent] == [DRAFT]
+    # The agent's first message in the conversation says it is an AI.
+    disclosure = "Vous échangez avec l'assistant IA de Agence Test."
+    assert [s["text"]["body"] for s in FAKE.sent] == [f"{disclosure}\n\n{DRAFT}"]
     [turn] = await agency.turns()
     assert (turn.status, turn.language, turn.checks["level"]) == ("sent", "fr", "act")
     assert {u["purpose"]: u["runs"] for u in usage} == {
@@ -369,7 +371,8 @@ async def test_a_derja_reply_is_translated_checked_and_retried_once(
         agency = await _agency(client, user)
         await agency.customer_writes("فما S+3 للكراء في المرسى؟")
         usage = await agency.get("/ai-runs/usage")
-    assert [s["text"]["body"] for s in FAKE.sent] == [good]
+    disclosure = "راك تحكي مع المساعد الذكي (IA) متاع Agence Test."
+    assert [s["text"]["body"] for s in FAKE.sent] == [f"{disclosure}\n\n{good}"]
     # OpenAI saw only the reply and the script, then the named mismatch.
     assert DRAFT in derja.asked[0] and "Arabic letters" in derja.asked[0]
     assert "number:1900" in derja.asked[1]

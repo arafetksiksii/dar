@@ -496,7 +496,9 @@ async def test_a_turn_left_running_by_a_dead_worker_is_finished_once() -> None:
     run = type(run)(**{**run.__dict__, "models": _models()})
     await resume(run)
     await resume(run)
-    assert [s["text"]["body"] for s in agency.sent() if "text" in s] == [DRAFT]
+    disclosure = "Vous échangez avec l'assistant IA de Agence Auto."
+    sent = [s["text"]["body"] for s in agency.sent() if "text" in s]
+    assert sent == [f"{disclosure}\n\n{DRAFT}"]
 
 
 async def test_notifications_are_listed_and_marked_read_per_member() -> None:

@@ -255,7 +255,7 @@ async def _send(
             actor_id=AGENT_USER_ID,
             conversation_id=ctx.conversation_id,
             idempotency_key=f"turn:{turn_id}",
-            outgoing=Outgoing(text=outcome.final_text),
+            outgoing=Outgoing(text=outcome.final_text, by_agent=True),
             transport=transport or current_transport(),
         )
     except SendRefused as refused:

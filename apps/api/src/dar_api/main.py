@@ -12,6 +12,8 @@ from dar_api.modules.agencies.router import router as agencies_router
 from dar_api.modules.agent.router import router as agent_router
 from dar_api.modules.alerts.router import router as alerts_router
 from dar_api.modules.automation.notifications import router as notifications_router
+from dar_api.modules.compliance.aml import router as aml_router
+from dar_api.modules.compliance.router import router as compliance_router
 from dar_api.modules.conversations.router import router as conversations_router
 from dar_api.modules.conversations.webhook import router as whatsapp_webhook
 from dar_api.modules.customers.router import router as customers_router
@@ -59,6 +61,8 @@ if settings.media_storage == "local":
     # Development only: S3 or R2 serve the photos themselves everywhere else.
     Path(settings.media_dir).mkdir(parents=True, exist_ok=True)
     app.mount("/media", StaticFiles(directory=settings.media_dir), name="media")
+app.include_router(compliance_router)
+app.include_router(aml_router)
 
 
 @app.get("/health")

@@ -1,15 +1,19 @@
+from collections.abc import Sequence
 from datetime import datetime
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, HTTPException, Query
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, computed_field, model_validator
 from sqlalchemy import or_, select
+from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.exc import IntegrityError
 
 from dar_api.core.sealing import seal
 from dar_api.modules.agencies.acting import ActingFor
 from dar_api.modules.agencies.models import Member, MemberRole
+from dar_api.modules.agent.models import AGENT_USER_ID
+from dar_api.modules.compliance.models import ConsentPurpose
 from dar_api.modules.conversations.guard import Outgoing, SendRefused, send
 from dar_api.modules.conversations.models import (
     Channel,
@@ -23,10 +27,13 @@ from dar_api.modules.conversations.models import (
     WebhookStatus,
 )
 from dar_api.modules.conversations.transport import current_transport
+from dar_api.modules.customers.models import Customer
 
 router = APIRouter(tags=["conversations"])
 
 ADMINS = {MemberRole.OWNER, MemberRole.MANAGER}
+PREVIEW_CHARS = 120
+Author = Literal["customer", "member", "agent"]
 MetaId = Annotated[str, Field(pattern=r"^\d{5,32}$")]
 
 
@@ -64,6 +71,11 @@ class ConversationOut(BaseModel):
     last_inbound_at: datetime | None
     last_outbound_at: datetime | None
     created_at: datetime
+    ai_disclosed_at: datetime | None = None
+    customer_name: str | None = None
+    # The newest message, shortened, for the inbox list; a media message shows as "[image]".
+    last_message_preview: str | None = None
+    last_message_preview_at: datetime | None = None
 
 
 class MessageOut(BaseModel):
@@ -80,11 +92,32 @@ class MessageOut(BaseModel):
     sent_at: datetime | None
     created_at: datetime
 
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def author(self) -> Author:
+        if self.direction is Direction.IN:
+            return "customer"
+        return "agent" if self.author_id == AGENT_USER_ID else "member"
+
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def author_member_id(self) -> str | None:
+        return self.author_id if self.author == "member" else None
+
 
 class Template(BaseModel):
     name: str = Field(min_length=1, max_length=512)
     language: str = Field(min_length=2, max_length=15)  # "fr", "ar", "en_US"
     components: list[dict[str, Any]] = Field(default_factory=list, max_length=20)
+    # Meta's category for the template. Unlabelled counts as marketing, so it needs consent.
+    category: Literal["marketing", "utility", "authentication"] = "marketing"
+
+    def outgoing(self) -> Outgoing:
+        marketing = self.category == "marketing"
+        return Outgoing(
+            template=self.model_dump(exclude={"category"}),
+            purpose=ConsentPurpose.MARKETING if marketing else ConsentPurpose.SERVICE,
+        )
 
 
 class Reply(BaseModel):
@@ -150,15 +183,58 @@ async def list_channels(acting: ActingFor) -> list[ConnectionOut]:
     return [ConnectionOut.model_validate(c) for c in rows]
 
 
+async def _inbox_rows(
+    acting: ActingFor, conversations: Sequence[Conversation]
+) -> list[ConversationOut]:
+    """Adds the customer's name and the newest message to each conversation, in two queries."""
+    ids = [c.id for c in conversations]
+    named = await acting.session.execute(
+        select(Customer.id, Customer.full_name).where(
+            Customer.agency_id == acting.agency_id,
+            Customer.id.in_({c.customer_id for c in conversations}),
+        )
+    )
+    names = {customer_id: name for customer_id, name in named}
+    latest = {
+        m.conversation_id: m
+        for m in await acting.session.scalars(
+            select(Message)
+            .where(
+                Message.agency_id == acting.agency_id, Message.conversation_id.in_(ids)
+            )
+            .ext(distinct_on(Message.conversation_id))
+            .order_by(Message.conversation_id, Message.created_at.desc())
+        )
+    }
+    rows = []
+    for c in conversations:
+        out = ConversationOut.model_validate(c)
+        out.customer_name = names.get(c.customer_id)
+        if m := latest.get(c.id):
+            out.last_message_preview = _preview(m)
+            out.last_message_preview_at = m.sent_at or m.created_at
+        rows.append(out)
+    return rows
+
+
+def _preview(m: Message) -> str:
+    if not m.body:
+        return f"[{m.kind}]"
+    return m.body if len(m.body) <= PREVIEW_CHARS else m.body[: PREVIEW_CHARS - 1] + "…"
+
+
 @router.get("/conversations")
 async def list_conversations(
     acting: ActingFor,
     open: bool | None = None,
     mine: bool = False,
     unanswered: bool = False,
+    customer_id: UUID | None = None,
     limit: Annotated[int, Query(ge=1, le=200)] = 50,
 ) -> list[ConversationOut]:
     query = select(Conversation).where(Conversation.agency_id == acting.agency_id)
+    if customer_id:
+        query = query.where(Conversation.customer_id == customer_id)
     if open is not None:
         wanted = ConversationStatus.OPEN if open else ConversationStatus.CLOSED
         query = query.where(Conversation.status == wanted)
@@ -175,7 +251,7 @@ async def list_conversations(
     rows = await acting.session.scalars(
         query.order_by(Conversation.last_message_at.desc().nulls_last()).limit(limit)
     )
-    return [ConversationOut.model_validate(c) for c in rows]
+    return await _inbox_rows(acting, rows.all())
 
 
 async def _conversation(acting: ActingFor, conversation_id: UUID) -> Conversation:
@@ -188,6 +264,12 @@ async def _conversation(acting: ActingFor, conversation_id: UUID) -> Conversatio
     if found is None:
         raise HTTPException(404, "No such conversation.")
     return found
+
+
+@router.get("/conversations/{conversation_id}")
+async def get_conversation(conversation_id: UUID, acting: ActingFor) -> ConversationOut:
+    (row,) = await _inbox_rows(acting, [await _conversation(acting, conversation_id)])
+    return row
 
 
 @router.get("/conversations/{conversation_id}/messages")
@@ -219,10 +301,9 @@ async def reply(conversation_id: UUID, body: Reply, acting: ActingFor) -> Messag
             actor_id=acting.user_id,
             conversation_id=conversation_id,
             idempotency_key=body.idempotency_key,
-            outgoing=Outgoing(
-                text=body.text,
-                template=body.template.model_dump() if body.template else None,
-            ),
+            outgoing=body.template.outgoing()
+            if body.template
+            else Outgoing(text=body.text),
             transport=current_transport(),
         )
     except SendRefused as refused:
@@ -257,7 +338,8 @@ async def change_conversation(
         conversation.id,
         body.model_dump(mode="json", exclude_unset=True),
     )
-    return ConversationOut.model_validate(conversation)
+    (row,) = await _inbox_rows(acting, [conversation])
+    return row
 
 
 async def _is_member(acting: ActingFor, user_id: str) -> bool:

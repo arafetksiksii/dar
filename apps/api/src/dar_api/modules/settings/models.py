@@ -67,3 +67,9 @@ class AgencySettings(Base, UpdatedMixin):
     channel_script: Mapped[Script] = mapped_column(
         pg_enum(Script, "script"), server_default=Script.ARABIC
     )
+    # The agency's own AI disclosure lines by language key; a missing key uses Dar's default.
+    ai_disclosure: Mapped[dict[str, str]] = mapped_column(
+        JSONB, server_default=text("'{}'::jsonb")
+    )
+    # A lead with no deal, lease or AML record is erased after this many days without activity.
+    lead_retention_days: Mapped[int] = mapped_column(Integer, server_default="730")

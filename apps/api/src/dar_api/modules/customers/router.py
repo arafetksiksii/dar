@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Annotated
 from uuid import UUID
 
@@ -8,6 +8,8 @@ from sqlalchemy import or_, select
 from sqlalchemy.exc import IntegrityError
 
 from dar_api.modules.agencies.acting import ActingFor
+from dar_api.modules.compliance.consent import Change, record_consent
+from dar_api.modules.compliance.models import ConsentAction, ConsentPurpose
 from dar_api.modules.customers.models import Customer, Language, Script
 
 router = APIRouter(prefix="/customers", tags=["customers"])
@@ -47,6 +49,7 @@ class CustomerOut(CustomerFields):
     id: UUID
     created_at: datetime
     updated_at: datetime
+    erased_at: datetime | None = None
 
 
 async def _find(acting: ActingFor, customer_id: UUID) -> Customer:
@@ -69,11 +72,35 @@ async def _save(acting: ActingFor) -> None:
         ) from error
 
 
+async def _staff_consent(
+    acting: ActingFor, customer_id: UUID, at: datetime | None
+) -> None:
+    """Consent entered on the customer goes through the ledger like any other."""
+    granted = at is not None
+    await record_consent(
+        acting.session,
+        acting.agency_id,
+        customer_id,
+        Change(
+            ConsentPurpose.MARKETING,
+            ConsentAction.GRANTED if granted else ConsentAction.WITHDRAWN,
+            channel="staff",
+            evidence=f"Entered by {acting.user_id}",
+            at=at or datetime.now(UTC),
+            recorded_by=acting.user_id,
+        ),
+    )
+
+
 @router.post("", status_code=201)
 async def create_customer(body: CustomerFields, acting: ActingFor) -> CustomerOut:
-    customer = Customer(agency_id=acting.agency_id, **body.model_dump())
+    customer = Customer(
+        agency_id=acting.agency_id, **body.model_dump(exclude={"marketing_consent_at"})
+    )
     acting.session.add(customer)
     await _save(acting)
+    if body.marketing_consent_at:
+        await _staff_consent(acting, customer.id, body.marketing_consent_at)
     await acting.session.refresh(customer)
     acting.audit("customer.created", customer.id, body.model_dump(mode="json"))
     return CustomerOut.model_validate(customer)
@@ -110,9 +137,14 @@ async def change_customer(
     changes = body.model_dump(exclude_unset=True)
     if "full_name" in changes and changes["full_name"] is None:
         raise HTTPException(422, "The name cannot be empty.")
+    if customer.erased_at is not None:
+        raise HTTPException(409, "This customer was erased.")
+    consent = changes.pop("marketing_consent_at", ...)
     for field, value in changes.items():
         setattr(customer, field, value)
     await _save(acting)
+    if consent is not ...:
+        await _staff_consent(acting, customer.id, consent)
     await acting.session.refresh(customer)
     acting.audit(
         "customer.changed",

@@ -237,7 +237,12 @@ async def test_outside_the_window_only_a_template_is_sent() -> None:
         [conversation] = await agency.conversations()
         text = await agency.reply(conversation["id"], text="Bonjour")
         template = await agency.reply(
-            conversation["id"], template={"name": "viewing_reminder", "language": "fr"}
+            conversation["id"],
+            template={
+                "name": "viewing_reminder",
+                "language": "fr",
+                "category": "utility",
+            },
         )
     assert text.status_code == 409
     assert "24 hours" in text.json()["detail"]
