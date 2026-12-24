@@ -530,9 +530,17 @@ async def test_derja_copy_goes_through_openai_and_the_fact_check(
 
 
 async def test_the_calendar_runs_due_posts_once_their_copy_is_approved(
-    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    from dar_api import worker
+    from dar_api.modules.automation.jobs import JobRun
+    from dar_api.modules.conversations.transport import FAKE
+    from dar_api.modules.listings.storage import LocalStorage
+
     _use_models(monkeypatch, FakeWriter(), derja=None)
+    monkeypatch.setattr(
+        worker, "current_storage", lambda: LocalStorage(str(tmp_path), MEDIA)
+    )
     async with _client(_user()) as c:
         h, prop = await _setup(c)
         await _photo(c, h, prop)
@@ -570,11 +578,21 @@ async def test_the_calendar_runs_due_posts_once_their_copy_is_approved(
                 headers=h,
             )
         )
-        [ran] = await _ok(await c.post("/calendar/run-due", headers=h))
-        assert (ran["post_id"], ran["status"]) == (post["id"], "done")
+        # The worker's job, not the button, publishes it once approved.
+        await worker.content_calendar(
+            JobRun(
+                uuid.UUID(h["X-Agency-Id"]),
+                uuid.uuid4(),
+                {},
+                datetime.now(UTC),
+                FAKE,
+                None,
+            )
+        )
+        assert await _ok(await c.post("/calendar/run-due", headers=h)) == []
         assert FAKES[Destination.FACEBOOK].calls[0]["listing"].text == draft["body"]
         [listed] = await _ok(await c.get("/calendar", headers=h))
-        assert listed["status"] == "done"
+        assert (listed["id"], listed["status"]) == (post["id"], "done")
 
 
 async def test_another_agency_sees_and_touches_nothing() -> None:

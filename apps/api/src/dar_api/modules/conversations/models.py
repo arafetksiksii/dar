@@ -125,7 +125,7 @@ class Message(Base, IdMixin, AgencyOwned, CreatedMixin):
     direction: Mapped[Direction] = mapped_column(pg_enum(Direction, "direction"))
     kind: Mapped[MessageKind] = mapped_column(pg_enum(MessageKind, "message_kind"))
     body: Mapped[str | None] = mapped_column(Text)
-    # What a voice note says, as Gemini heard it; body keeps only what Meta sent, verbatim.
+    # What a voice note says or an image shows, as Gemini read it; body keeps what Meta sent.
     transcript: Mapped[str | None] = mapped_column(Text)
     # Media ids and captions, a location, a template's name and parameters, or the raw item.
     media: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
@@ -139,6 +139,13 @@ class Message(Base, IdMixin, AgencyOwned, CreatedMixin):
     author_id: Mapped[str | None] = mapped_column(ForeignKey("users.id"))
     # When the sender sent it (Meta's timestamp inbound): the 24-hour window counts from here.
     sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+    @property
+    def said(self) -> str | None:
+        """What the agent reads: a voice note's transcript, or what an image shows and its caption."""
+        if self.kind is MessageKind.IMAGE and self.transcript:
+            return f"[image: {self.transcript}] {self.body or ''}".strip()
+        return self.transcript or self.body
 
 
 class InboundEvent(Base, IdMixin, AgencyOwned):

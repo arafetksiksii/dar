@@ -43,6 +43,8 @@ RECURRING: dict[JobKind, timedelta | None] = {
     JobKind.UNCONFIRMED_VIEWINGS: timedelta(hours=1),
     # Portals show a sold or changed listing for at most this long.
     JobKind.PORTAL_SYNC: timedelta(hours=1),
+    # A scheduled post goes out at most this late; staff scheduled it, so it has no switch.
+    JobKind.CONTENT_CALENDAR: timedelta(minutes=5),
     JobKind.RENT_REMINDERS: None,
     JobKind.VIEWING_REMINDERS: None,
     JobKind.LEASE_RENEWALS: None,

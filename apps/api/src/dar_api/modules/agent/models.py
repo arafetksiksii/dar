@@ -38,6 +38,7 @@ class RunPurpose(enum.StrEnum):
     EXTRACT_FACTS = "extract_facts"
     LISTING_CONTENT = "listing_content"
     TRANSCRIBE = "transcribe"
+    DESCRIBE_IMAGE = "describe_image"
 
 
 class RunStatus(enum.StrEnum):

@@ -219,7 +219,7 @@ async def _inbox_rows(
 
 
 def _preview(m: Message) -> str:
-    said = m.transcript or m.body
+    said = m.said
     if not said:
         return f"[{m.kind}]"
     return said if len(said) <= PREVIEW_CHARS else said[: PREVIEW_CHARS - 1] + "…"

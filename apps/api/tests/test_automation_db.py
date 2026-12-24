@@ -262,8 +262,10 @@ async def test_a_switched_off_workflow_is_settled_without_running() -> None:
     await schedule(agency.id, datetime.now(UTC))
     await schedule(agency.id, datetime.now(UTC))
     kinds = sorted(j.kind for j in await _rows(agency, Job))
-    assert JobKind.STALE_LISTINGS not in kinds and len(kinds) == len(set(kinds)) == 8
-    assert {JobKind.RETENTION, JobKind.PORTAL_SYNC} <= set(kinds)
+    assert JobKind.STALE_LISTINGS not in kinds and len(kinds) == len(set(kinds)) == 9
+    assert {JobKind.RETENTION, JobKind.PORTAL_SYNC, JobKind.CONTENT_CALENDAR} <= set(
+        kinds
+    )
 
     async with scoped_session(user_id=user, agency_id=agency.id) as s:
         await enqueue(s, agency.id, JobKind.STALE_LISTINGS, "off", run_at=LONG_AGO)

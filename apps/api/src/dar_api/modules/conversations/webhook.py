@@ -53,8 +53,7 @@ async def receive_events(
         raise HTTPException(400, "Body is not JSON.") from error
     # ponytail: applied inline (a few small writes); move to a DBOS step if Meta's timeout is ever near.
     # Messages are committed before Meta gets its 200; the agent answers after, off the request.
-    # TODO: run turns as DBOS workflows so a process that dies after the 200 resumes them; until
-    # then a turn left pending or running by a crash waits for run_turn to be called again.
+    # A turn a crash leaves pending or running is resumed by automation/recovery.py.
     for agency_id, message_id in await receive(webhook_items(payload)):
         background.add_task(run_turn, agency_id, message_id)
     return {"ok": True}

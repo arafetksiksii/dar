@@ -582,7 +582,7 @@ class RanOut(BaseModel):
     error: str | None
 
 
-# TODO: the worker branch calls this every few minutes for each agency.
+# The worker runs due posts every 5 minutes; this lets staff run them now.
 @router.post("/calendar/run-due")
 async def run_due(
     acting: ActingFor, storage: StorageDep, adapters: AdaptersDep
