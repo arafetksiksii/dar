@@ -10,10 +10,28 @@ An AI operating system for Tunisian real estate agencies (sales and rentals), un
 
 The full plan is in [docs/blueprint.pdf](docs/blueprint.pdf).
 
+## How it works
+
+- **One send guard.** Every WhatsApp message leaves through `conversations/guard.py`: the 24-hour window, approved templates outside it, idempotency keys, marketing consent, the AI disclosure on the agent's first message, and real sends only in production.
+- **Agencies cannot see each other.** Every agency-owned table has Postgres row-level security, forced on the owner too. Each request runs in one transaction that sets its user and agency; the few cross-agency lookups (the webhook's channel, the job queue, erasure) are narrow `SECURITY DEFINER` functions.
+- **Memory.** Facts about each customer are bi-temporal (when true, when learned), documents are versioned markdown, and recall is hybrid: pgvector `halfvec` HNSW plus full text over the raw words and an Arabizi-normalised copy, fused by reciprocal rank. Context is assembled in a cache-friendly order.
+- **Models.** A cheap Gemini model does the work: drafting, extraction, voice-note transcription and image descriptions. OpenAI writes only the final text for customers who write in Tunisian Derja, the one job where it is clearly better. A deterministic fact checker makes sure every price, date and reference survives the Derja step, and every call is recorded with its tokens and cost.
+- **Policy.** Each action the agent can take is set by the agency to act, ask a person first, or hand over; held drafts wait in the approvals queue.
+- **Evals.** `apps/api/evals` holds a 40-message Derja gold set, used to choose the cheapest OpenAI tier that is good enough, and 16 agent scenarios covering routing, language mirroring and not inventing facts. They run on demand, never in CI.
+
+## Develop
+
+```sh
+cd apps/api && uv sync && uv run alembic upgrade head && uv run uvicorn dar_api.main:app --reload
+cd apps/web && pnpm install && pnpm auth:migrate && pnpm dev
+```
+
+Tests: `uv run pytest` in `apps/api` (set `RUN_DB_TESTS=1` with a database for the integration tests) and `pnpm test` in `apps/web`. Evals: `uv run python -m evals.derja --models <a,b> --judge <model>` and `uv run python -m evals.agent --judge <model>`.
+
 ## Layout
 
 - `apps/api`: Python, FastAPI, SQLAlchemy on PostgreSQL 18 (pgvector) with row-level security per agency.
-- `apps/web`: Next.js agency dashboard (inbox, approvals, customers, properties, viewings, rentals, sales, reports, memory, team, settings) with Better Auth sign-in. `pnpm install`, copy `.env.example` to `.env`, `pnpm auth:migrate` once, then `pnpm dev` (port 5000).
+- `apps/web`: Next.js agency dashboard (today, inbox, approvals, customers, properties and listings, viewings, rentals, sales, reports, memory, compliance, team, settings) with Better Auth sign-in, on port 5000.
 
 ## Deploy
 
@@ -34,6 +52,12 @@ Postgres roles:
 - **dar_app**: the API and the worker connect as it (`DATABASE_URL`). The first migration creates it without a login, so give it one once: `ALTER ROLE dar_app LOGIN PASSWORD '...'`.
 - **Row-level security** filters every agency-owned row by the transaction's agency, and is forced on the owner too, so a query that forgets its agency returns nothing.
 
+Hosting: the web app on Vercel (`apps/web/vercel.json`, project root `apps/web`; its build runs Better Auth's migration first), the API and the worker on Render from `render.yaml` (Frankfurt, closest to Tunis; the API's pre-deploy step runs `alembic upgrade head`), Postgres on Neon (Frankfurt). The app connects through Neon's pooled host, which is safe because the engine keeps no statement cache; migrations use the direct host (the URL without `-pooler`). Photos go to Cloudflare R2 (`MEDIA_STORAGE=s3`).
+
 WhatsApp webhook: point the Meta app at `https://<api host>/webhooks/whatsapp`, with `WHATSAPP_VERIFY_TOKEN` as its verify token.
 
 Local full stack: copy both `.env.example` files to `.env`, then `docker compose up --build`. Compose starts Postgres with pgvector, creates `dar_app`, migrates, and serves the web app on http://localhost:5000 and the API on http://localhost:8000.
+
+## Licence
+
+MIT, see [LICENSE](LICENSE).
