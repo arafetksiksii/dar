@@ -10,7 +10,7 @@
     "lint": "eslint",
     "typecheck": "next typegen && tsc --noEmit",
     "test": "vitest run",
-    "auth:migrate": "node --env-file=.env scripts/migrate-auth.mts"
+    "auth:migrate": "node --env-file-if-exists=.env scripts/migrate-auth.mts"
   },
   "packageManager": "pnpm@10.19.0",
   "dependencies": {
